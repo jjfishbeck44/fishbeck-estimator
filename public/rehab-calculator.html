@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Rehab calculator for Twin Cities investors — pick the work on a 3D house, get a cost range from local contractor pricing, and see the odds your deal makes money. By Fishbeck Innovations." />
+  <meta name="theme-color" content="#E31E24" />
+  <meta property="og:title" content="Rehab Calculator — 3D Scope, Budget &amp; Deal Odds | Fishbeck Innovations" />
+  <meta property="og:description" content="Pick the work on a 3D house, get a rehab budget, and see the odds your deal makes money." />
+  <meta property="og:type" content="website" />
+  <link rel="canonical" href="https://estimate.fishbeckinnovations.com/tools/rehab-calculator" />
+  <title>Rehab Calculator — 3D Scope, Budget &amp; Deal Odds | Fishbeck Innovations</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/rehab.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script type="application/ld+json">
+  { "@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Rehab Calculator", "applicationCategory": "FinanceApplication", "operatingSystem": "Web", "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }, "description": "Scope a house rehab in 3D, get a cost range, and see the odds a flip meets its profit goal.", "provider": { "@type": "LocalBusiness", "name": "Fishbeck Innovations LLC", "areaServed": "Twin Cities, Minnesota", "url": "https://fishbeckinnovations.com" } }
+  </script>
+</head>
+<body class="rehab-page">
+  <a href="#scope" class="skip-link">Skip to calculator</a>
+  <header class="site-header">
+    <div class="container">
+      <div class="header-inner">
+        <a class="logo" href="/" aria-label="Fishbeck Innovations home">
+          <img src="/fishbeck-logo.svg" alt="Fishbeck Innovations" class="logo-mark" />
+          <div class="logo-text"><span class="logo-name">Fishbeck Innovations</span><span class="logo-tagline">Construction &amp; Property Maintenance</span></div>
+        </a>
+        <nav class="header-nav" aria-label="Primary"><a href="/" class="nav-link">Estimator</a><a href="/tools" class="nav-link nav-link-active">Tools</a></nav>
+      </div>
+    </div>
+  </header>
+
+  <main class="rehab-main">
+    <div class="rehab-intro">
+      <h1 class="rehab-title">Rehab Calculator</h1>
+      <p class="rehab-sub">Pick the work, watch the house change, and see what it costs. Then check the odds on your deal.</p>
+    </div>
+
+    <div class="rehab-layout">
+      <section class="stage" id="stage" aria-label="House model">
+        <canvas id="scene" class="stage-canvas" role="img" aria-label="3D model of the house. It updates as you pick work."></canvas>
+        <div class="stage-labels" id="stage-labels"></div>
+        <div class="stage-tools">
+          <button type="button" class="stage-btn" id="rotate-left" aria-label="Rotate left">&#8634;</button>
+          <button type="button" class="stage-btn" id="rotate-right" aria-label="Rotate right">&#8635;</button>
+        </div>
+        <p class="stage-hint" id="stage-hint">Click a room to scope it. Drag to turn the house.</p>
+        <p class="stage-fallback hidden" id="stage-fallback">Your browser can’t show the 3D model. Everything else on this page still works.</p>
+        <div class="stage-total" aria-live="polite">
+          <span class="stage-total-label">Rehab budget</span>
+          <span class="stage-total-num" id="stage-total">$0</span>
+        </div>
+      </section>
+
+      <div class="rehab-panel" id="scope">
+        <div class="card">
+          <div class="card-header"><h2 class="card-title">1. The house</h2></div>
+          <div class="card-body">
+            <div class="prop-grid">
+              <div class="form-field"><label class="form-label" for="sqft">Square feet</label><input class="form-input" id="sqft" type="number" inputmode="numeric" min="400" max="6000" step="50" /></div>
+              <div class="form-field"><label class="form-label" for="beds">Beds</label><input class="form-input" id="beds" type="number" inputmode="numeric" min="1" max="6" /></div>
+              <div class="form-field"><label class="form-label" for="baths">Baths</label><input class="form-input" id="baths" type="number" inputmode="numeric" min="1" max="4" /></div>
+              <div class="form-field"><label class="form-label" for="stories">Stories</label><input class="form-input" id="stories" type="number" inputmode="numeric" min="1" max="2" /></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2 class="card-title">2. The work</h2><p class="card-hint">Start from a preset, then adjust room by room.</p></div>
+          <div class="card-body">
+            <div class="preset-row" id="presets" role="group" aria-label="Presets"></div>
+            <div class="area-tabs" id="area-tabs" role="tablist" aria-label="Areas"></div>
+            <div id="area-items" role="tabpanel" aria-labelledby="area-tabs"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2 class="card-title">3. The budget</h2></div>
+          <div class="card-body">
+            <div id="budget"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2 class="card-title">4. The deal</h2><p class="card-hint">Optional. See how likely this deal is to hit your profit goal.</p></div>
+          <div class="card-body">
+            <div class="form-row">
+              <div class="form-field"><label class="form-label" for="purchase">Purchase price</label><input class="form-input" id="purchase" type="number" inputmode="numeric" min="0" step="any" placeholder="e.g. 200000" /></div>
+              <div class="form-field"><label class="form-label" for="arv">After-repair value (ARV)</label><input class="form-input" id="arv" type="number" inputmode="numeric" min="0" step="any" placeholder="e.g. 320000" /></div>
+            </div>
+            <div class="form-row">
+              <div class="form-field"><label class="form-label" for="target">Profit goal <span class="label-optional">(optional)</span></label><input class="form-input" id="target" type="number" inputmode="numeric" min="0" step="any" placeholder="e.g. 25000" /></div>
+              <div class="form-field"><label class="form-label" for="spread">How sure is the ARV?</label>
+                <select class="form-input" id="spread"><option value="5">Solid comps (±5%)</option><option value="10" selected>Fair guess (±10%)</option><option value="20">Rough guess (±20%)</option></select></div>
+            </div>
+            <details class="deal-more"><summary>Selling and holding costs</summary>
+              <div class="form-row">
+                <div class="form-field"><label class="form-label" for="selling">Selling costs (% of ARV)</label><input class="form-input" id="selling" type="number" inputmode="decimal" min="0" max="50" step="any" /></div>
+                <div class="form-field"><label class="form-label" for="holding">Holding costs (% of purchase + rehab)</label><input class="form-input" id="holding" type="number" inputmode="decimal" min="0" max="50" step="any" /></div>
+              </div>
+            </details>
+            <div id="deal" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div class="cta-block">
+          <div class="cta-inner">
+            <div class="cta-text"><h3 class="cta-title">Want a firm number?</h3><p class="cta-sub">Send us this scope. We’ll walk the property and confirm the price.</p></div>
+            <a id="quote-link" href="/" class="btn btn-gold btn-lg">Get a Real Quote</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2 class="card-title">How it works</h2></div>
+          <div class="card-body">
+            <p class="prose">We lay out a simple floor plan from your square footage, beds, and baths, then measure floors, walls, trim, and roof from it. The model shows every room on one level. If you know the real quantity, type over ours.</p>
+            <p class="prose">Prices are 2024 Twin Cities market ranges for material and labor. We add 5% contingency to the low end and 8% to the high end. Walls assume 8-foot ceilings with 15% taken out for doors and windows. The roof assumes a 6/12 pitch.</p>
+            <p class="prose">The deal odds run your numbers 10,000 times. Each run picks a rehab cost inside the budget range and a sale price around your ARV, with the middle most likely. The answer is only as good as your ARV.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p class="footer-text">&copy; <span id="footer-year">2025</span> Fishbeck Innovations LLC &mdash; Twin Cities, MN &mdash; <a href="mailto:jimmy@fishbeckinnovations.com" class="footer-link">jimmy@fishbeckinnovations.com</a></p>
+      <p class="footer-disclaimer">For planning only. Not a quote or financial advice. Final pricing is confirmed after an on-site review.</p>
+    </div>
+  </footer>
+
+  <script src="/js/calculators/pricing.js"></script>
+  <script src="/js/calculators/rehab-math.js"></script>
+  <script src="/js/pdf-export.js"></script>
+  <script src="/js/rehab-scene.js"></script>
+  <script src="/js/rehab-calculator.js"></script>
+</body>
+</html>

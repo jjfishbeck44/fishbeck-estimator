@@ -138,7 +138,7 @@
       gap(10);
     }
 
-    para('This is an AI-generated estimate, not a binding quote. Contact jimmy@fishbeckinnovations.com for a formal proposal.',
+    para(opts.disclaimer || 'This is an AI-generated estimate, not a binding quote. Contact jimmy@fishbeckinnovations.com for a formal proposal.',
       MARGIN, 8.5, FULL_WIDTH, false);
     return pages;
   }

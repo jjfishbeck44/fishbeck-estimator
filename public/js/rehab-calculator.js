@@ -1,0 +1,522 @@
+// public/js/rehab-calculator.js — UI for the Rehab Calculator.
+// State lives in one object; every change saves it, re-prices, and re-renders.
+(function () {
+  'use strict';
+
+  var math = window.FCalc && window.FCalc.rehab;
+  var pricing = window.FCalc && window.FCalc.pricing;
+  if (!math || !pricing) return;
+
+  var STORE_KEY = 'fishbeck_rehab_draft';
+  var PREFILL_MAX = 1000;   // estimator.js input limit
+  var DEAL_FIELDS = ['purchase', 'arv', 'target', 'spread', 'selling', 'holding'];
+  var PROP_FIELDS = ['sqft', 'beds', 'baths', 'stories'];
+
+  function $(id) { return document.getElementById(id); }
+  function money(n) { return (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US'); }
+  function rate(n) { return '$' + (n % 1 ? n.toFixed(2) : n.toLocaleString('en-US')); }
+  function range(lo, hi) { return lo === hi ? money(lo) : money(lo) + '–' + money(hi); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function button(cls, text, onClick) {
+    var b = el('button', cls, text);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function blank() {
+    return { property: math.property(), picks: {}, qty: {}, trades: [], allowance: 0,
+      deal: { purchase: '', arv: '', target: '', spread: '10', selling: String(pricing.flip.sellingCostPct), holding: String(pricing.flip.holdingCostPct) } };
+  }
+
+  // Saved drafts and shared links are untrusted: keep only known keys and plain values.
+  function clean(raw) {
+    var s = blank();
+    if (!raw || typeof raw !== 'object') return s;
+    s.property = math.property(raw.property);
+    math.ITEMS.forEach(function (def) {
+      var pick = raw.picks && raw.picks[def.id], q = raw.qty && raw.qty[def.id];
+      if (def.options.some(function (o) { return o.key === pick; })) s.picks[def.id] = pick;
+      if (typeof q === 'number' && isFinite(q) && q >= 0) s.qty[def.id] = q;
+    });
+    s.trades = math.TRADES.map(function (t) { return t.key; }).filter(function (k) { return Array.isArray(raw.trades) && raw.trades.indexOf(k) !== -1; });
+    s.allowance = Math.max(0, parseFloat(raw.allowance) || 0);
+    DEAL_FIELDS.forEach(function (k) {
+      var v = raw.deal && parseFloat(raw.deal[k]);
+      if (isFinite(v) && v >= 0) s.deal[k] = String(v);
+    });
+    if (['5', '10', '20'].indexOf(s.deal.spread) === -1) s.deal.spread = '10';
+    return s;
+  }
+
+  function encode(s) { return btoa(JSON.stringify(s)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function load() {
+    try {
+      var m = /[#&]d=([\w-]+)/.exec(window.location.hash);
+      if (m) return clean(JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))));
+    } catch (e) { /* bad link: fall through to the saved draft */ }
+    try { return clean(JSON.parse(localStorage.getItem(STORE_KEY))); } catch (e) { return blank(); }
+  }
+  function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* storage blocked */ } }
+
+  var state = load(), area = 'living', result = null, scene = null, tween = 0, shown = [0, 0];
+
+  // --- 3D model ---
+  var labels = {};
+  var LABELED = ['living', 'kitchen', 'bedrooms', 'baths', 'exterior'];
+  function initScene() {
+    scene = window.FRehabScene ? window.FRehabScene.create($('scene'), { onPick: pickFromModel, onFrame: placeLabels, onLost: sceneLost }) : null;
+    if (!scene) { sceneLost(); return; }
+    LABELED.forEach(function (k) {
+      var info = math.AREAS.filter(function (a) { return a.key === k; })[0];
+      var b = button('stage-label', '', function () { pickFromModel(k); });
+      // The tabs offer the same action to keyboard and screen reader users.
+      b.tabIndex = -1;
+      b.setAttribute('aria-hidden', 'true');
+      b.appendChild(el('span', 'stage-label-name', info.label));
+      b.appendChild(el('span', 'stage-label-cost'));
+      labels[k] = b;
+      $('stage-labels').appendChild(b);
+    });
+    $('rotate-left').addEventListener('click', function () { scene.rotate(-Math.PI / 4); });
+    $('rotate-right').addEventListener('click', function () { scene.rotate(Math.PI / 4); });
+    scene.setPlan(math.floorPlan(state.property));
+  }
+  function sceneLost() {
+    scene = null;
+    $('stage').classList.add('stage-off');
+    $('stage-fallback').classList.remove('hidden');
+  }
+  function placeLabels(project) {
+    var w = $('scene').clientWidth;
+    LABELED.forEach(function (k) {
+      var p = project(k), b = labels[k], hide = !p || (area === 'exterior' && k !== 'exterior');
+      b.classList.toggle('is-hidden', hide);
+      if (hide) return;
+      var half = b.offsetWidth / 2 + 6;
+      b.style.transform = 'translate(-50%, -50%) translate(' + Math.round(Math.min(w - half, Math.max(half, p.x))) + 'px,' + Math.round(p.y) + 'px)';
+    });
+  }
+
+  function pickArea(key) {
+    area = key;
+    $('stage-hint').classList.add('hidden');
+    if (scene) scene.select(key);
+    renderTabs(); renderItems(); renderLabels();
+  }
+
+  // A click on the model can happen while the panel is scrolled elsewhere, so bring the list back.
+  function pickFromModel(key) {
+    pickArea(key);
+    showItems();
+  }
+  function showItems() {
+    var top = $('area-tabs').getBoundingClientRect().top;
+    if (top < 60 || top > window.innerHeight * 0.75) $('area-tabs').scrollIntoView({ block: 'start' });
+  }
+
+  // --- Rendering ---
+  function covered(id) {
+    var def = math.ITEMS.filter(function (d) { return d.id === id; })[0];
+    return !!def && math.isCovered(def, state.picks);
+  }
+
+  function update(opts) {
+    opts = opts || {};
+    result = math.estimate(state);
+    save();
+    if (scene) scene.setLook(state.picks, covered);
+    renderPresets(); renderTabs(); renderLabels(); renderBudget(); renderDeal(); renderQuote();
+    if (!opts.keepItems) renderItems();
+    animateTotal();
+  }
+
+  function animateTotal() {
+    var from = shown.slice(), to = [result.totalLow, result.totalHigh], start = null;
+    cancelAnimationFrame(tween);
+    function put(k) {
+      shown = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k];
+      $('stage-total').textContent = to[1] || k < 1 ? range(shown[0], shown[1]) : '$0';
+    }
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { put(1); return; }
+    tween = requestAnimationFrame(function tick(now) {
+      start = start || now;
+      var t = Math.min(1, (now - start) / 450);
+      put(1 - Math.pow(1 - t, 3));
+      if (t < 1) tween = requestAnimationFrame(tick);
+    });
+  }
+
+  function samePicks(a, b) {
+    var ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every(function (k) { return a[k] === b[k]; });
+  }
+  function renderPresets() {
+    var box = $('presets');
+    if (!box.firstChild) {
+      Object.keys(math.PRESETS).forEach(function (k) {
+        var b = button('preset', math.PRESETS[k].label, function () { setPicks(math.PRESETS[k].picks); });
+        b.dataset.preset = k;
+        box.appendChild(b);
+      });
+      box.appendChild(button('preset preset-clear', 'Clear', function () { setPicks({}); }));
+    }
+    [].forEach.call(box.querySelectorAll('[data-preset]'), function (b) {
+      b.setAttribute('aria-pressed', String(samePicks(state.picks, math.PRESETS[b.dataset.preset].picks)));
+    });
+  }
+  function setPicks(picks) {
+    state.picks = {};
+    Object.keys(picks).forEach(function (k) { state.picks[k] = picks[k]; });
+    state.qty = {};
+    update();
+  }
+
+  function renderTabs() {
+    var box = $('area-tabs');
+    if (!box.firstChild) {
+      math.AREAS.forEach(function (a) {
+        var b = button('area-tab', '', function () { pickArea(a.key); });
+        b.id = 'tab-' + a.key;
+        b.setAttribute('role', 'tab');
+        b.setAttribute('aria-controls', 'area-items');
+        b.appendChild(el('span', null, a.short || a.label));
+        b.appendChild(el('span', 'area-count'));
+        box.appendChild(b);
+      });
+      box.addEventListener('keydown', function (e) {
+        var step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        var keys = math.AREAS.map(function (a) { return a.key; });
+        pickArea(keys[(keys.indexOf(area) + step + keys.length) % keys.length]);
+        $('tab-' + area).focus();
+      });
+    }
+    math.AREAS.forEach(function (a) {
+      var b = $('tab-' + a.key), on = a.key === area, sum = result && result.byArea[a.key];
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+      b.lastChild.textContent = sum ? String(sum.count) : '';
+    });
+    $('area-items').setAttribute('aria-labelledby', 'tab-' + area);
+    var tab = $('tab-' + area);
+    if (tab.offsetLeft < box.scrollLeft || tab.offsetLeft + tab.offsetWidth > box.scrollLeft + box.clientWidth) box.scrollLeft = tab.offsetLeft - 20;
+  }
+
+  function renderLabels() {
+    LABELED.forEach(function (k) {
+      if (!labels[k]) return;
+      var sum = result && result.byArea[k];
+      labels[k].classList.toggle('is-active', k === area);
+      labels[k].lastChild.textContent = sum ? range(sum.low, sum.high) : '';
+    });
+    if (scene) scene.invalidate();
+  }
+
+  function renderItems() {
+    var box = $('area-items'), focus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.focus : null;
+    box.textContent = '';
+    math.ITEMS.filter(function (d) { return d.area === area; }).forEach(function (def) { box.appendChild(itemRow(def)); });
+    if (area === 'general') box.appendChild(tradesBlock());
+    if (focus) { var again = box.querySelector('[data-focus="' + focus + '"]'); if (again) again.focus(); }
+  }
+
+  function itemRow(def) {
+    var pick = state.picks[def.id], isCov = math.isCovered(def, state.picks), on = !!pick && !isCov;
+    var row = el('div', 'work' + (on ? ' is-on' : '') + (isCov ? ' is-covered' : ''));
+    var head = el('div', 'work-head');
+    var single = def.options.length === 1;
+
+    if (single) {
+      var label = el('label', 'work-name');
+      var box = el('input', 'work-check');
+      box.type = 'checkbox'; box.checked = on; box.disabled = isCov; box.dataset.focus = def.id;
+      box.addEventListener('change', function () { setPick(def.id, box.checked ? def.options[0].key : null); });
+      label.appendChild(box); label.appendChild(el('span', null, def.label));
+      head.appendChild(label);
+    } else {
+      head.appendChild(el('span', 'work-name', def.label));
+    }
+    var cost = el('span', 'work-cost');
+    head.appendChild(cost);
+    row.appendChild(head);
+
+    if (!single && !isCov) {
+      var seg = el('div', 'seg');
+      seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', def.label);
+      [{ key: null, label: 'None' }].concat(def.options).forEach(function (o) {
+        var b = button('seg-btn', o.label, function () { setPick(def.id, o.key); });
+        b.setAttribute('aria-pressed', String((pick || null) === o.key));
+        b.dataset.focus = def.id + ':' + (o.key || 'none');
+        seg.appendChild(b);
+      });
+      row.appendChild(seg);
+    }
+    if (isCov) { cost.textContent = 'Included in the full rebuild'; return row; }
+    if (!on) return row;
+
+    var line = result.lines.filter(function (l) { return l.id === def.id; })[0];
+    cost.textContent = range(line.low, line.high);
+    var detail = el('div', 'work-detail'), qty = el('input', 'work-qty');
+    qty.type = 'number'; qty.min = '0'; qty.step = 'any'; qty.inputMode = 'decimal'; qty.value = line.qty;
+    qty.setAttribute('aria-label', def.label + ' quantity in ' + line.unit); qty.dataset.focus = def.id + ':qty';
+    qty.addEventListener('input', function () {
+      var v = parseFloat(qty.value);
+      if (isFinite(v) && v >= 0) state.qty[def.id] = v; else delete state.qty[def.id];
+      update({ keepItems: true });
+      var l = result.lines.filter(function (x) { return x.id === def.id; })[0];
+      cost.textContent = range(l.low, l.high);
+    });
+    qty.addEventListener('change', renderItems);
+    detail.appendChild(qty);
+    detail.appendChild(el('span', null, line.unit + ' × ' + rate(line.rate[0]) + '–' + rate(line.rate[1])));
+    if (state.qty[def.id] != null) {
+      detail.appendChild(button('link-btn', 'Reset', function () { delete state.qty[def.id]; update(); }));
+    }
+    row.appendChild(detail);
+    return row;
+  }
+
+  function setPick(id, key) {
+    if (key) state.picks[id] = key; else delete state.picks[id];
+    delete state.qty[id];
+    update();
+  }
+
+  function tradesBlock() {
+    var wrap = el('div', 'trades');
+    wrap.appendChild(el('h3', 'trades-title', 'Needs a licensed trade?'));
+    wrap.appendChild(el('p', 'trades-note', 'We don’t price these. Flag them so they aren’t forgotten, and add your own allowance.'));
+    var grid = el('div', 'check-grid');
+    math.TRADES.forEach(function (t) {
+      var l = el('label', 'check-row'), c = el('input');
+      c.type = 'checkbox'; c.checked = state.trades.indexOf(t.key) !== -1; c.dataset.focus = 'trade:' + t.key;
+      c.addEventListener('change', function () {
+        state.trades = state.trades.filter(function (k) { return k !== t.key; });
+        if (c.checked) state.trades.push(t.key);
+        update({ keepItems: true });
+      });
+      l.appendChild(c); l.appendChild(el('span', null, t.label));
+      grid.appendChild(l);
+    });
+    wrap.appendChild(grid);
+    var f = el('div', 'form-field'), lab = el('label', 'form-label', 'Allowance for these trades ($)'), inp = el('input', 'form-input');
+    lab.htmlFor = 'allowance'; inp.id = 'allowance'; inp.type = 'number'; inp.min = '0'; inp.step = 'any'; inp.inputMode = 'numeric';
+    inp.placeholder = '0'; inp.value = state.allowance || '';
+    inp.addEventListener('input', function () { state.allowance = Math.max(0, parseFloat(inp.value) || 0); update({ keepItems: true }); });
+    f.appendChild(lab); f.appendChild(inp); wrap.appendChild(f);
+    return wrap;
+  }
+
+  function renderBudget() {
+    var box = $('budget');
+    box.textContent = '';
+    if (!result.lines.length && !result.allowance) {
+      box.appendChild(el('p', 'empty', 'Pick some work above to build your budget.'));
+      return;
+    }
+    var max = Math.max.apply(null, math.AREAS.map(function (a) { return (result.byArea[a.key] || {}).high || 0; }).concat(1));
+    var bars = el('div', 'bars');
+    math.AREAS.forEach(function (a) {
+      var s = result.byArea[a.key];
+      if (!s) return;
+      var row = button('bar-row', '', function () { pickArea(a.key); showItems(); });
+      row.appendChild(el('span', 'bar-name', a.label));
+      var track = el('span', 'bar-track'), lo = el('span', 'bar-low'), hi = el('span', 'bar-high');
+      lo.style.width = s.low / max * 100 + '%'; hi.style.width = s.high / max * 100 + '%';
+      track.appendChild(hi); track.appendChild(lo);
+      row.appendChild(track);
+      row.appendChild(el('span', 'bar-value', range(s.low, s.high)));
+      bars.appendChild(row);
+    });
+    box.appendChild(bars);
+
+    var list = el('dl', 'sums');
+    function sum(name, lo, hi, cls) {
+      var d = el('div', cls); d.appendChild(el('dt', null, name)); d.appendChild(el('dd', null, range(lo, hi))); list.appendChild(d);
+    }
+    if (result.lines.length) {
+      sum('Work', result.subtotalLow, result.subtotalHigh);
+      sum('Contingency (' + result.contingencyPct.join('–') + '%)', result.contingencyLow, result.contingencyHigh);
+    }
+    if (result.allowance) sum('Your trade allowance', result.allowance, result.allowance);
+    sum('Total', result.totalLow, result.totalHigh, 'sums-total');
+    box.appendChild(list);
+    if (result.trades.length && !result.allowance) {
+      box.appendChild(el('p', 'warn', 'Not in this total: ' + result.trades.map(function (t) { return t.label.toLowerCase(); }).join(', ') + '.'));
+    }
+
+    var tools = el('div', 'budget-tools');
+    tools.appendChild(button('btn btn-secondary btn-sm', 'Download PDF', downloadPdf));
+    tools.appendChild(button('btn btn-secondary btn-sm', 'Download CSV', downloadCsv));
+    var share = button('btn btn-secondary btn-sm', 'Copy link', function () {
+      var url = window.location.origin + window.location.pathname + '#d=' + encode(state);
+      var done = function (msg) { share.textContent = msg; setTimeout(function () { share.textContent = 'Copy link'; }, 1600); };
+      if (!navigator.clipboard) { window.prompt('Copy this link', url); return; }
+      navigator.clipboard.writeText(url).then(function () { done('Copied'); }, function () { window.prompt('Copy this link', url); });
+    });
+    tools.appendChild(share);
+    box.appendChild(tools);
+  }
+
+  var VERDICTS = {
+    likely: { cls: 'good', title: 'Likely to hit your goal' },
+    tossup: { cls: 'mid', title: 'Could go either way' },
+    unlikely: { cls: 'bad', title: 'Unlikely at this price' }
+  };
+  function simulate() {
+    return math.simulate({
+      purchase: state.deal.purchase, arv: state.deal.arv, targetProfit: state.deal.target, arvSpreadPct: state.deal.spread,
+      sellingPct: state.deal.selling, holdingPct: state.deal.holding, rehabLow: result.totalLow, rehabHigh: result.totalHigh
+    });
+  }
+  function renderDeal() {
+    var box = $('deal'), s = simulate();
+    box.textContent = '';
+    if (!s.valid) { box.appendChild(el('p', 'empty', 'Enter a purchase price and an ARV to see your odds.')); return; }
+    var v = VERDICTS[s.verdict], pct = Math.round(s.chanceOfTarget * 100);
+    var goal = s.target ? 'make at least ' + money(s.target) : 'break even or better';
+    var head = el('div', 'verdict verdict-' + v.cls);
+    head.appendChild(el('span', 'verdict-pct', pct + '%'));
+    var t = el('div');
+    t.appendChild(el('strong', 'verdict-title', v.title));
+    t.appendChild(el('span', 'verdict-sub', 'chance to ' + goal + ', based on ' + s.runs.toLocaleString('en-US') + ' runs'));
+    head.appendChild(t); box.appendChild(head);
+    box.appendChild(histogram(s));
+
+    var stats = el('div', 'result-grid');
+    [[money(s.p50), 'typical profit'], [s.roiPct + '%', 'typical ROI'], [money(s.maxOffer), 'most you should pay']].forEach(function (x) {
+      var d = el('div', 'result-stat'); d.appendChild(el('span', 'result-num', x[0])); d.appendChild(el('span', 'result-label', x[1])); stats.appendChild(d);
+    });
+    box.appendChild(stats);
+    box.appendChild(el('p', 'result-note', 'Eight times out of ten, profit lands between ' + money(s.p10) + ' and ' + money(s.p90) + '. Paying ' +
+      money(s.maxOffer) + ' or less gives you an ' + Math.round(s.offerConfidence * 100) + '% chance to ' + goal + '.' +
+      (result.totalHigh ? '' : ' You haven’t picked any rehab work yet, so this assumes none.')));
+  }
+
+  function histogram(s) {
+    var NS = 'http://www.w3.org/2000/svg', W = 520, H = 150, base = 122;
+    function node(tag, attrs, text) {
+      var n = document.createElementNS(NS, tag);
+      Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+      if (text != null) n.textContent = text;
+      return n;
+    }
+    var svg = node('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'hist', role: 'img', 'aria-label': 'Spread of possible profits, from ' + money(s.bins[0].from) + ' to ' + money(s.bins[s.bins.length - 1].to) });
+    var lo = s.bins[0].from, hi = s.bins[s.bins.length - 1].to, span = hi - lo || 1;
+    var peak = Math.max.apply(null, s.bins.map(function (b) { return b.count; })), bw = W / s.bins.length;
+    s.bins.forEach(function (b, i) {
+      var h = b.count / peak * 96, mid = (b.from + b.to) / 2;
+      svg.appendChild(node('rect', { x: i * bw + 1, y: base - h, width: bw - 2, height: h, rx: 1.5, class: mid < 0 ? 'hist-loss' : mid < s.target ? 'hist-short' : 'hist-win' }));
+    });
+    svg.appendChild(node('line', { x1: 0, x2: W, y1: base, y2: base, class: 'hist-axis' }));
+    var marks = [{ v: 0, t: 'Break even' }];
+    if (s.target) marks.push({ v: s.target, t: 'Goal' });
+    var used = [];
+    marks.forEach(function (m) {
+      if (m.v <= lo || m.v >= hi) return;
+      var x = (m.v - lo) / span * W;
+      svg.appendChild(node('line', { x1: x, x2: x, y1: 16, y2: base, class: 'hist-mark' }));
+      var anchor = x > W - 60 ? 'end' : x < 60 ? 'start' : 'middle', crowd = used.some(function (u) { return Math.abs(u - x) < 80; });
+      svg.appendChild(node('text', { x: crowd ? x + 4 : x, y: crowd ? 26 : 11, 'text-anchor': crowd ? 'start' : anchor, class: 'hist-text' }, m.t));
+      used.push(x);
+    });
+    svg.appendChild(node('text', { x: 0, y: H - 10, class: 'hist-text' }, money(lo)));
+    svg.appendChild(node('text', { x: W, y: H - 10, 'text-anchor': 'end', class: 'hist-text' }, money(hi)));
+    return svg;
+  }
+
+  // --- Hand-off and exports ---
+  function houseText() {
+    var p = result.property;
+    return p.sqft.toLocaleString('en-US') + ' sq ft, ' + p.beds + ' bed, ' + p.baths + ' bath, ' + p.stories + '-story house';
+  }
+  function renderQuote() {
+    var link = $('quote-link');
+    if (!result.lines.length) { link.href = '/'; return; }
+    var head = 'Rehab for a ' + houseText() + ' in the Twin Cities. Scope: ', tail = '.';
+    var parts = [], used = head.length + tail.length;
+    result.lines.every(function (l) {
+      var t = l.label + ' (' + l.qty.toLocaleString('en-US') + ' ' + l.unit + ')';
+      if (used + t.length + 2 > PREFILL_MAX - 20) { parts.push('and more'); return false; }
+      parts.push(t); used += t.length + 2;
+      return true;
+    });
+    link.href = '/?prefill=' + encodeURIComponent(head + parts.join('; ') + tail);
+  }
+
+  function download(name, blob) {
+    var a = el('a'), url = URL.createObjectURL(blob);
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+  function lineNote(l) { return l.qty.toLocaleString('en-US') + ' ' + l.unit + ' x ' + rate(l.rate[0]) + '-' + rate(l.rate[1]); }
+  function extraLines() {
+    var out = [];
+    if (result.lines.length) out.push({ label: 'Contingency', description: result.contingencyPct.join('-') + '% of the work', range_low: result.contingencyLow, range_high: result.contingencyHigh });
+    if (result.allowance) out.push({ label: 'Trade allowance', description: 'Your own number for work Fishbeck does not price', range_low: result.allowance, range_high: result.allowance });
+    return out;
+  }
+  function exportLines() {
+    return result.lines.map(function (l) {
+      var a = math.AREAS.filter(function (x) { return x.key === l.area; })[0].label;
+      return { label: a + ' - ' + l.label, description: lineNote(l), range_low: l.low, range_high: l.high };
+    }).concat(extraLines());
+  }
+  function downloadPdf() {
+    var s = simulate(), notes = ['Quantities are estimated from a simple floor plan. Prices are 2024 Twin Cities market ranges.'];
+    if (s.valid) {
+      notes.push('Deal: buy at ' + money(+state.deal.purchase) + ', ARV ' + money(+state.deal.arv) + ' (+/-' + state.deal.spread + '%). ' +
+        Math.round(s.chanceOfTarget * 100) + '% chance to ' + (s.target ? 'make at least ' + money(s.target) : 'break even or better') +
+        '. Typical profit ' + money(s.p50) + '. Max offer for 80% odds: ' + money(s.maxOffer) + '.');
+    }
+    var pdf = window.FPdf.buildEstimatePdf(
+      { line_items: exportLines(), total_low: result.totalLow, total_high: result.totalHigh, notes: notes.join(' '), out_of_scope: result.trades.map(function (t) { return t.label; }) },
+      { projectName: 'Rehab budget', description: houseText(), date: new Date().toLocaleDateString('en-US'),
+        disclaimer: 'For planning only. Not a quote or financial advice. Contact jimmy@fishbeckinnovations.com for a formal proposal.' });
+    download('fishbeck-rehab-budget.pdf', new Blob([window.FPdf.toBytes(pdf)], { type: 'application/pdf' }));
+  }
+  function downloadCsv() {
+    var rows = [['Item', 'Detail', 'Low', 'High']].concat(exportLines().map(function (l) { return [l.label, l.description, l.range_low, l.range_high]; }));
+    rows.push(['Total', '', result.totalLow, result.totalHigh]);
+    var csv = rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
+    download('fishbeck-rehab-budget.csv', new Blob([csv], { type: 'text/csv' }));
+  }
+
+  // --- Inputs ---
+  PROP_FIELDS.forEach(function (k) {
+    var input = $(k);
+    input.value = state.property[k];
+    input.addEventListener('input', function () {
+      var n = parseFloat(input.value), l = math.LIMITS[k];
+      if (!isFinite(n) || n < l[0] || n > l[1]) return;   // wait for a usable number
+      state.property[k] = Math.round(n);
+      state.qty = {};
+      if (scene) scene.setPlan(math.floorPlan(state.property));
+      update();
+    });
+    input.addEventListener('change', function () {
+      var next = {}; next[k] = input.value;
+      state.property[k] = math.property(next)[k];
+      input.value = state.property[k];
+      if (scene) scene.setPlan(math.floorPlan(state.property));
+      update();
+    });
+  });
+  DEAL_FIELDS.forEach(function (k) {
+    var input = $(k);
+    input.value = state.deal[k];
+    input.addEventListener('input', function () { state.deal[k] = input.value; save(); renderDeal(); });
+  });
+
+  $('footer-year').textContent = new Date().getFullYear();
+  initScene();
+  update();
+})();

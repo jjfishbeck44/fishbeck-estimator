@@ -73,6 +73,7 @@
     { "source": "/tools/unit-turn-calculator", "destination": "/unit-turn-calculator.html" },
     { "source": "/tools/snow-removal-calculator", "destination": "/snow-calculator.html" },
     { "source": "/tools/repair-replace-calculator", "destination": "/repair-replace-calculator.html" },
+    { "source": "/tools/rehab-calculator", "destination": "/rehab-calculator.html" },
     { "source": "/tools/fix-and-flip-calculator", "destination": "/flip-calculator.html" },
     { "source": "/tools/diy-vs-hire-calculator", "destination": "/diy-calculator.html" },
     { "source": "/tools/project-schedule-calculator", "destination": "/schedule-calculator.html" },
