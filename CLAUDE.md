@@ -93,6 +93,7 @@ tests/
   mulch-math.test.js   # Mulch math unit tests (pure functions, no mocks)
   pdf-export.test.js   # PDF writer structure/pagination tests (pure, no DOM)
   estimatorExports.test.js # jsdom tests: PDF button + history comparison
+  siteIntegrity.test.js # Broken links, missing rewrites, sitemap gaps, unstyled classes
 ```
 
 ## Development Setup
