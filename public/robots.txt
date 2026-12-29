@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://fishbeck-estimator.vercel.app/sitemap.xml
+Sitemap: https://estimate.fishbeckinnovations.com/sitemap.xml
