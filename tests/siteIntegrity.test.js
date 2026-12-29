@@ -31,6 +31,11 @@ describe('routes', () => {
     expect(urls.filter((u) => !resolves(u))).toEqual([]);
   });
 
+  test.each(pages)('%s has no inline scripts, which the CSP would block', (page) => {
+    const inline = [...read(PUBLIC, page).matchAll(/<script(?![^>]*(?:\bsrc=|application\/ld\+json))[^>]*>/g)];
+    expect(inline.map((m) => m[0])).toEqual([]);
+  });
+
   test('every calculator is linked from the tools hub', () => {
     const hub = [...read(PUBLIC, 'tools.html').matchAll(/class="tool-card" href="([^"]+)"/g)].map((m) => routeMap[m[1]]);
     expect(calculatorPages.length).toBeGreaterThan(15);
