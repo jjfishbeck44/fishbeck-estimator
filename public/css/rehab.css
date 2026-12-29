@@ -1,12 +1,15 @@
 /* Rehab Calculator — loaded only by rehab-calculator.html, on top of style.css. */
 .rehab-page { --line: #E5E9EF; --soft: #F4F6F9; --ink: #1A1A2E; --muted: #5B6472; --card: #fff; --accent: #E31E24; --accent-soft: #FDECEC; }
 
+/* Keep focused and scrolled-to controls clear of the sticky header (and, on small screens, the model). */
+html { scroll-padding-top: 90px; }
+
 .rehab-main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 1.25rem 1.5rem 3rem; }
 .rehab-intro { margin-bottom: 1rem; }
 .rehab-title { font-size: clamp(1.4rem, 3vw, 1.9rem); line-height: 1.2; letter-spacing: -0.02em; }
 .rehab-sub { color: var(--muted); }
 
-.rehab-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(380px, 1fr); gap: 1.5rem; align-items: start; }
+.rehab-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(380px, 1fr); gap: 1.5rem; align-items: start; }
 
 /* --- 3D stage --- */
 .stage {
@@ -68,7 +71,7 @@
 .preset[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .preset-clear { border-color: transparent; color: var(--muted); font-weight: 500; }
 
-.area-tabs { position: relative; scroll-margin-top: 90px; display: flex; gap: 0.15rem; overflow-x: auto; border-bottom: 1px solid var(--line); margin: 0 -1.25rem; padding: 0 1.25rem; scrollbar-width: none; }
+.area-tabs { position: relative; display: flex; gap: 0.15rem; overflow-x: auto; border-bottom: 1px solid var(--line); margin: 0 -1.25rem; padding: 0 1.25rem; scrollbar-width: none; }
 .area-tabs::-webkit-scrollbar { display: none; }
 .area-tab {
   display: flex; align-items: center; gap: 0.3rem; padding: 0.6rem 0.42rem; border: 0; border-bottom: 3px solid transparent; background: none;
@@ -143,7 +146,7 @@ label.work-name { cursor: pointer; }
   .rehab-layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .site-header { position: static; }
   .stage { top: 0; z-index: 20; height: 44vh; min-height: 280px; margin: 0 -1rem; border-radius: 0; }
-  .area-tabs { scroll-margin-top: calc(max(44vh, 280px) + 8px); }
+  html { scroll-padding-top: calc(max(44vh, 280px) + 8px); }
   .stage-off { position: static; height: 150px; min-height: 0; }
   .stage-label { padding: 0.2rem 0.5rem; font-size: 0.68rem; }
   .stage-label-cost { display: none; }
