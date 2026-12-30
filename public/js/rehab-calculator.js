@@ -57,16 +57,60 @@
   }
 
   function encode(s) { return btoa(JSON.stringify(s)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  // Returns { state, houseId }; houseId is set when the draft was a saved house.
   function load() {
-    try {
-      var m = /[#&]d=([\w-]+)/.exec(window.location.hash);
-      if (m) return clean(JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))));
-    } catch (e) { /* bad link: fall through to the saved draft */ }
-    try { return clean(JSON.parse(localStorage.getItem(STORE_KEY))); } catch (e) { return blank(); }
+    var m = /[#&]d=([\w-]+)/.exec(window.location.hash);
+    if (m) {
+      // Drop the link from the address, or a reload would undo later edits.
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      try { return { state: clean(JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))) }; } catch (e) { /* bad link: use the saved draft */ }
+    }
+    try { var raw = JSON.parse(localStorage.getItem(STORE_KEY)); return { state: clean(raw), houseId: raw && raw.houseId }; } catch (e) { return { state: blank() }; }
   }
-  function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* storage blocked */ } }
+  function saveDraft() {
+    var draft = clean(state);
+    draft.houseId = houses.id();
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(draft)); } catch (e) { /* storage blocked */ }
+  }
+  function save() { houses.autosave(clean(state)); saveDraft(); }
 
-  var state = load(), area = 'living', result = null, scene = null, tween = 0, shown = [0, 0];
+  var loaded = load(), state = loaded.state;
+  var houses = window.FRehabHouses.create({
+    startId: loaded.houseId, clean: clean, linked: saveDraft,
+    state: function () { return state; },
+    open: function (next, id) { swap(next, id); },
+    fresh: function () { swap(blank(), null); },
+    onShow: function (on) { if (on) { stopExample(); stopFilm(); if (walking) stopWalk(); } },
+    ui: { $: $, el: el, button: button, money: money, range: range, download: download }
+  });
+  // Another tab may have changed the house since this draft was written.
+  state = houses.state() || state;
+
+  function hasWork(s) { return !!(Object.keys(s.picks).length || s.trades.length || s.allowance || s.deal.purchase || s.deal.arv); }
+
+  // Show a different house. Work that was never saved can be brought back with Undo.
+  function swap(next, id) {
+    var before = clean(state), lost = !houses.id() && hasWork(before);
+    houses.link(id);
+    showState(next);
+    if (lost) houses.note('The house you were working on wasn’t saved.', function () { houses.link(null); showState(before); });
+  }
+  function showState(next) {
+    stopExample(); clearTimeout(typing); stopFilm();
+    if (walking) stopWalk();
+    setSplit(null);
+    state = clean(next);
+    $('describe').value = ''; $('heard').textContent = '';
+    syncInputs();
+    if (scene) scene.setPlan(math.floorPlan(state.property));
+    update();
+  }
+  function syncInputs() {
+    PROP_FIELDS.forEach(function (k) { $(k).value = state.property[k]; });
+    DEAL_FIELDS.forEach(function (k) { $(k).value = state.deal[k]; });
+  }
+
+  var area = 'living', result = null, scene = null, tween = 0, shown = [0, 0];
 
   // --- 3D model ---
   var labels = {};
@@ -392,19 +436,16 @@
     unlikely: { cls: 'bad', title: 'Unlikely at this price' }
   };
   function simulate() {
-    return math.simulate({
-      purchase: state.deal.purchase, arv: state.deal.arv, targetProfit: state.deal.target, arvSpreadPct: state.deal.spread,
-      sellingPct: state.deal.selling, holdingPct: state.deal.holding, rehabLow: result.totalLow, rehabHigh: result.totalHigh
-    });
+    return math.simulate(math.dealOf(state, result));
   }
   function renderDeal() {
     var box = $('deal'), s = simulate();
     box.textContent = '';
     if (!s.valid) { box.appendChild(el('p', 'empty', 'Enter a purchase price and an ARV to see your odds.')); return; }
-    var v = VERDICTS[s.verdict], pct = Math.round(s.chanceOfTarget * 100);
+    var v = VERDICTS[s.verdict], pct = math.oddsText(s.chanceOfTarget);
     var goal = s.target ? 'make at least ' + money(s.target) : 'break even or better';
     var head = el('div', 'verdict verdict-' + v.cls);
-    head.appendChild(el('span', 'verdict-pct', pct + '%'));
+    head.appendChild(el('span', 'verdict-pct', pct));
     var t = el('div');
     t.appendChild(el('strong', 'verdict-title', v.title));
     t.appendChild(el('span', 'verdict-sub', 'chance to ' + goal + ', based on ' + s.runs.toLocaleString('en-US') + ' runs'));
@@ -495,7 +536,7 @@
     var s = simulate(), notes = ['Quantities are estimated from a simple floor plan. Prices are 2024 Twin Cities market ranges.'];
     if (s.valid) {
       notes.push('Deal: buy at ' + money(+state.deal.purchase) + ', ARV ' + money(+state.deal.arv) + ' (+/-' + state.deal.spread + '%). ' +
-        Math.round(s.chanceOfTarget * 100) + '% chance to ' + (s.target ? 'make at least ' + money(s.target) : 'break even or better') +
+        math.oddsText(s.chanceOfTarget) + ' chance to ' + (s.target ? 'make at least ' + money(s.target) : 'break even or better') +
         '. Typical profit ' + money(s.p50) + '. Max offer for 80% odds: ' + money(s.maxOffer) + '.');
     }
     var pdf = window.FPdf.buildEstimatePdf(
@@ -669,8 +710,7 @@
     Object.keys(said.deal).forEach(function (k) { next.deal[k] = String(said.deal[k]); });
     var resized = PROP_FIELDS.some(function (k) { return next.property[k] !== state.property[k]; });
     state = next;
-    PROP_FIELDS.forEach(function (k) { $(k).value = state.property[k]; });
-    DEAL_FIELDS.forEach(function (k) { $(k).value = state.deal[k]; });
+    syncInputs();
     if (scene && resized) scene.setPlan(math.floorPlan(state.property));
     update({ fromText: true });
     if (moved && moved !== area) pickArea(moved);
@@ -706,9 +746,7 @@
   var example = 0;
   function stopExample() { clearInterval(example); example = 0; }
   $('example').addEventListener('click', function () {
-    stopExample();
-    setPicks({});
-    state.trades = []; textBase = null;
+    swap(blank(), null);   // never type the example over a saved house
     var i = 0, box = $('describe');
     box.value = '';
     example = setInterval(function () {
@@ -779,4 +817,5 @@
   $('footer-year').textContent = new Date().getFullYear();
   initScene();
   update();
+  houses.start();
 })();

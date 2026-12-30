@@ -7,6 +7,6 @@
 - Lead capture / book a consult
 
 ## Later
-- Save/compare deals
-- ARV / ROI inputs
+- Save/compare deals (built; saved per browser, no account)
+- ARV / ROI inputs (built)
 - Account + history

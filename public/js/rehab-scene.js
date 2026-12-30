@@ -434,14 +434,14 @@
     return { p: p, u: u };
   }
 
-  // opts: { onPick(area), onFrame(project) }
+  // opts: { onPick(area), onFrame(project), still } - still jumps straight to the final frame
   function create(canvas, opts) {
     var gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
     if (!gl) return null;
     var main, shadow;
     try { main = program(gl, VS, FS); shadow = program(gl, SVS, SFS); } catch (e) { return null; }
 
-    var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var still = opts.still || window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SHADOW_SIZE, SHADOW_SIZE, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);

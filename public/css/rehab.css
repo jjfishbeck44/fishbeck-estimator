@@ -5,7 +5,7 @@
 html { scroll-padding-top: 90px; }
 
 .rehab-main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 1.25rem 1.5rem 3rem; }
-.rehab-intro { margin-bottom: 1rem; }
+.rehab-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; margin-bottom: 1rem; }
 .rehab-title { font-size: clamp(1.4rem, 3vw, 1.9rem); line-height: 1.2; letter-spacing: -0.02em; }
 .rehab-sub { color: var(--muted); }
 
@@ -125,7 +125,7 @@ label.work-name { cursor: pointer; }
 .deal-more .form-row { margin-top: 0.75rem; }
 .rehab-panel select.form-input { height: 100%; max-height: 48px; }
 .verdict { display: flex; align-items: center; gap: 1rem; padding: 0.9rem 1.1rem; border-radius: 12px; color: #1A1A2E; }
-.verdict-pct { font-size: 2.1rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.verdict-pct { flex-shrink: 0; font-size: 2.1rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .verdict-title, .verdict-sub { display: block; }
 .verdict-sub { font-size: 0.83rem; }
 .verdict-good { background: #DCF3E4; } .verdict-good .verdict-pct { color: #14653A; }
@@ -236,4 +236,91 @@ label.work-name { cursor: pointer; }
   .walk-bar { right: 0.75rem; bottom: 4.1rem; }
   .film-title { left: 0.75rem; bottom: 4.7rem; font-size: 1rem; }
   .stage-total-num { font-size: 1.1rem; }
+}
+
+/* --- Saved houses --- */
+.house-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.house-bar .house-name { width: 13rem; padding: 0.5rem 0.75rem; }
+.house-btn { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 42px; padding: 0 1rem; border: 2px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 0.88rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.house-btn:hover { border-color: var(--accent); }
+.board-btn { border-color: #1A1A2E; background: #1A1A2E; color: #fff; }
+.house-saved { font-size: 0.85rem; font-weight: 600; color: #14653A; }
+.note { margin-bottom: 1rem; padding: 0.6rem 0.9rem; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-size: 0.88rem; }
+
+/* --- Comparison board --- */
+.board-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.board-title { font-size: 1.3rem; }
+.board-title:focus { outline: none; }
+.board-empty { max-width: 60ch; padding: 1.5rem 0; color: var(--muted); }
+.board-headline { margin: 0.4rem 0 1rem; font-size: 1.05rem; }
+.board-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem 1.5rem; margin-bottom: 1rem; }
+.board-controls .board-goal { flex: 0 0 12.5rem; }
+.board-order .form-label { display: block; }
+.board-order .seg { margin-top: 0; background: var(--card); border: 1px solid var(--line); }
+.board-order .seg-btn[aria-pressed="true"] { background: #1A1A2E; color: #fff; }
+.board-controls .btn { margin-left: auto; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.25rem; margin-bottom: 0.9rem; list-style: none; font-size: 0.8rem; color: var(--muted); }
+.legend li { display: flex; align-items: center; gap: 0.45rem; }
+.key { display: inline-block; }
+.key-bar { width: 26px; height: 10px; border-radius: 3px; background: #9AA5B4; }
+.key-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--ink); }
+.key-zero { height: 15px; border-left: 2px solid var(--muted); }
+.key-goal { height: 15px; border-left: 2px dashed var(--ink); }
+
+.deals { display: grid; gap: 0.75rem; list-style: none; }
+.deal { display: grid; grid-template-columns: 1.6rem 150px minmax(170px, 1fr) minmax(240px, 1.5fr) minmax(250px, 1.1fr); align-items: center; gap: 0.75rem 1.25rem; padding: 1rem 1.25rem; border: 2px solid transparent; border-radius: 14px; background: var(--card); box-shadow: 0 1px 4px rgba(0,0,0,0.06), 0 4px 16px rgba(0,0,0,0.05); }
+.deal.is-top { border-color: #2F9E62; }
+.deal-rank { font-size: 1.5rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.deal-pic { display: block; width: 150px; height: 95px; border-radius: 10px; background: linear-gradient(180deg, #EAF2F8, #C6D6E1); }
+.deal-model { position: fixed; left: -2000px; top: 0; width: 300px; height: 190px; pointer-events: none; }
+.no-pics .deal-pic { display: none; }
+.no-pics .deal { grid-template-columns: 1.6rem minmax(170px, 1fr) minmax(240px, 1.5fr) minmax(250px, 1.1fr); }
+.deal-name { font-size: 1.05rem; line-height: 1.3; overflow-wrap: anywhere; }
+.deal-sub { font-size: 0.83rem; color: var(--muted); }
+.deal-acts { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; margin-top: 0.4rem; font-size: 0.83rem; }
+.deal-odds, .deal-info { min-width: 0; }
+.deal-chance { display: flex; align-items: baseline; gap: 0.5rem; font-size: 0.85rem; color: var(--muted); }
+.deal-pct { font-size: 1.5rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tone-good { color: #14653A; } .tone-mid { color: #855006; } .tone-bad { color: #A3151A; }
+.plot { position: relative; height: 26px; margin: 0.4rem 0 0.25rem; border-radius: 6px; background: var(--soft); }
+.plot span { position: absolute; }
+.plot-bar { top: 7px; height: 12px; border-radius: 4px; }
+.bar-good { background: #2F9E62; } .bar-mid { background: #E0A93B; } .bar-bad { background: #D8494D; }
+.plot-zero, .plot-goal { top: 0; bottom: 0; margin-left: -1px; border-left: 2px solid var(--muted); }
+.plot-goal { border-left: 2px dashed var(--ink); }
+.plot-dot { top: 6px; width: 14px; height: 14px; margin-left: -7px; border: 2px solid var(--card); border-radius: 50%; background: var(--ink); }
+.deal-range { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.deal-advice { font-size: 0.86rem; font-weight: 500; }
+.deal-todo { font-size: 0.88rem; color: var(--muted); }
+.deal-facts > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.14rem 0; font-size: 0.85rem; }
+.deal-facts dt { color: var(--muted); }
+.deal-facts dd { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.deal-warn { grid-column: 1 / -1; padding: 0.45rem 0.8rem; border-radius: 8px; background: #FEF3C7; color: #78350F; font-size: 0.83rem; }
+.board-foot { margin-top: 1rem; font-size: 0.82rem; color: var(--muted); }
+
+.house-btn:focus-visible { outline: 3px solid #60A5FA; outline-offset: 2px; }
+
+@media (max-width: 1150px) {
+  .deal, .no-pics .deal { grid-template-columns: 1.6rem 130px minmax(0, 1fr) minmax(0, 1.2fr); }
+  .no-pics .deal { grid-template-columns: 1.6rem minmax(0, 1fr) minmax(0, 1.2fr); }
+  .deal-pic { width: 130px; height: 82px; }
+  .deal-facts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.3rem 1.5rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
+  .deal-facts > div { gap: 0.5rem; }
+}
+@media (max-width: 700px) {
+  .house-bar { width: 100%; }
+  .house-bar .house-name { flex: 1 1 9rem; width: auto; }
+  .board-btn { width: 100%; justify-content: center; }
+  .board-controls .board-goal, .board-order { flex: 1 1 100%; }
+  .board-controls .btn { margin-left: 0; }
+  .deal { grid-template-columns: 1.4rem 96px minmax(0, 1fr); padding: 0.9rem 1rem; gap: 0.75rem; }
+  .no-pics .deal { grid-template-columns: 1.4rem minmax(0, 1fr); }
+  .deal-pic { width: 96px; height: 61px; }
+  .deal-odds, .deal-todo { grid-column: 1 / -1; }
+  .deal-facts { display: block; }
+}
+@media (prefers-color-scheme: dark) {
+  .house-saved, .tone-good { color: #7BD8A4; } .tone-mid { color: #F1C465; } .tone-bad { color: #F79A9D; }
+  .board-btn, .board-order .seg-btn[aria-pressed="true"] { border-color: #E5E7EB; background: #E5E7EB; color: #1A1A2E; }
+  .deal-pic { background: linear-gradient(180deg, #33475A, #1A2531); }
 }

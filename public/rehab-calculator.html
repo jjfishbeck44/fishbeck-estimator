@@ -36,11 +36,47 @@
 
   <main class="rehab-main">
     <div class="rehab-intro">
-      <h1 class="rehab-title">Rehab Calculator</h1>
-      <p class="rehab-sub">Pick the work, watch the house change, and see what it costs. Then check the odds on your deal.</p>
+      <div>
+        <h1 class="rehab-title">Rehab Calculator</h1>
+        <p class="rehab-sub">Pick the work, see the cost, and check the odds on your deal.</p>
+      </div>
+      <div class="house-bar" id="house-bar">
+        <input class="form-input house-name" id="house-name" type="text" maxlength="60" autocomplete="off" placeholder="Address or nickname" aria-label="House name" />
+        <button type="button" class="house-btn" id="house-save">Save house</button>
+        <span class="house-saved hidden" id="house-saved">Saved</span>
+        <button type="button" class="link-btn hidden" id="house-new">New house</button>
+        <button type="button" class="house-btn board-btn" id="board-btn">Compare houses <span class="area-count" id="board-count"></span></button>
+      </div>
     </div>
+    <div class="note hidden" id="note" role="status"><span id="note-text"></span> <button type="button" class="link-btn" id="note-undo">Undo</button></div>
 
-    <div class="rehab-layout">
+    <section class="hidden" id="board" aria-labelledby="board-title">
+      <div class="board-head">
+        <h2 class="board-title" id="board-title" tabindex="-1">Your houses</h2>
+        <button type="button" class="house-btn" id="board-back">Back to calculator</button>
+      </div>
+      <div class="board-empty hidden" id="board-empty">
+        <p>You haven’t saved any houses yet. Price one in the calculator, then choose <strong>Save house</strong>. Save two or more to rank them.</p>
+      </div>
+      <div id="board-body">
+        <p class="board-headline" id="board-headline" role="status"></p>
+        <div class="board-controls">
+          <div class="form-field board-goal"><label class="form-label" for="board-goal">Profit goal for every house</label><input class="form-input" id="board-goal" type="number" inputmode="numeric" min="0" step="any" placeholder="0" /></div>
+          <div class="board-order"><span class="form-label" id="sort-label">Rank by</span><div class="seg" id="board-sort" role="group" aria-labelledby="sort-label"></div></div>
+          <button type="button" class="btn btn-secondary btn-sm" id="board-csv">Download CSV</button>
+        </div>
+        <ul class="legend" aria-label="How to read the bars">
+          <li><span class="key key-bar"></span>Where profit lands 8 times out of 10</li>
+          <li><span class="key key-dot"></span>Typical profit</li>
+          <li><span class="key key-zero"></span>Break even</li>
+          <li id="legend-goal"><span class="key key-goal"></span><span id="legend-goal-text"></span></li>
+        </ul>
+        <ol class="deals" id="board-list"></ol>
+        <p class="board-foot">Houses are saved in this browser only. Clearing your browser data removes them.</p>
+      </div>
+    </section>
+
+    <div class="rehab-layout" id="layout">
       <section class="stage" id="stage" aria-label="House model">
         <canvas id="scene" class="stage-canvas" role="img" aria-label="3D model of the house. It updates as you pick work."></canvas>
         <div class="stage-labels" id="stage-labels"></div>
@@ -158,6 +194,7 @@
             <p class="prose">We lay out a simple floor plan from your square footage, beds, and baths, then measure floors, walls, trim, and roof from it. The model shows every room on one level. If you know the real quantity, type over ours.</p>
             <p class="prose">Prices are 2024 Twin Cities market ranges for material and labor. We add 5% contingency to the low end and 8% to the high end. An easy, typical, or hard remodel uses the lower, middle, or upper third of its range. Walls assume 8-foot ceilings with 15% taken out for doors and windows. The roof assumes a 6/12 pitch.</p>
             <p class="prose">The deal odds run your numbers 10,000 times. Each run picks a rehab cost inside the budget range and a sale price around your ARV, with the middle most likely. The answer is only as good as your ARV.</p>
+            <p class="prose">When you compare houses, each one is measured against the same profit goal, so the odds are a fair match. That doesn’t change the goal saved with each house.</p>
           </div>
         </div>
       </div>
@@ -174,9 +211,11 @@
   <script src="/js/calculators/pricing.js"></script>
   <script src="/js/calculators/rehab-math.js"></script>
   <script src="/js/calculators/rehab-parse.js"></script>
+  <script src="/js/calculators/rehab-board.js"></script>
   <script src="/js/pdf-export.js"></script>
   <script src="/js/rehab-scene.js"></script>
   <script src="/js/rehab-film.js"></script>
+  <script src="/js/rehab-houses.js"></script>
   <script src="/js/rehab-calculator.js"></script>
 </body>
 </html>
