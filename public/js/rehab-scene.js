@@ -47,7 +47,7 @@
       grass: '#8FB573', leaf: '#5F9150', leaf2: '#74A65F', trunk: '#7A5B40', path: '#C9C6BE',
       foundation: '#A7A39B', cut: '#4A4F57', glass: '#A9CBDD', glassDark: '#7FA6BD',
       sofa: '#5C7285', cushion: '#748A9C', rug: '#B9A99A', wood: '#8C6A4A', bedding: '#E9EDF1', blanket: '#6E8CA6',
-      white: '#F4F5F5', chrome: '#C3C9CE'
+      white: '#F4F5F5', chrome: '#C3C9CE', mirror: '#CFE0E8'
     };
     ['living', 'bedrooms', 'kitchen'].forEach(function (a) {
       var gut = a === 'kitchen' && picks['kitchen.level'] === 'gut';
@@ -57,22 +57,27 @@
       m['floor_' + a] = gut ? (FLOOR_COLORS[picks['kitchen.floor']] || FLOOR_COLORS.lvp)
         : floored ? FLOOR_COLORS[picks[a + '.floor']] : a === 'kitchen' ? '#A39A7C' : '#7F6B55';
       m['worn_' + a] = floored ? m['floor_' + a] : a === 'kitchen' ? '#8B8164' : '#6B5945';
+      m['ceil_' + a] = gut || on(a + '.popcorn') ? '#FBFAF7' : '#D8D0BC';
       m['trim_' + a] = on(a + '.trim') ? '#FFFFFF' : painted ? '#E2DED4' : '#9C8358';
     });
     var kl = picks['kitchen.level'], bl = picks['baths.level'];
     m.cabinet = kl === 'gut' ? '#24486E' : kl ? '#EDEFF0' : '#A4703C';
+    m.splash = kl === 'gut' ? '#DCE7EC' : kl ? '#ECEBE6' : '#B5A67C';
     m.counter = kl === 'gut' ? '#F7F7F5' : kl ? '#D9D6CF' : '#8D7F62';
     m.appliance = picks['kitchen.appliances'] || kl === 'gut' ? '#AEB6BD' : '#D8D0B4';
     m.wall_baths = bl === 'gut' ? '#EAF1F3' : bl ? NEW_WALL : '#BFC0A0';
     m.floor_baths = bl === 'gut' ? '#DDE2E4' : bl ? '#BFC7CA' : '#94957C';
     m.worn_baths = bl ? m.floor_baths : '#7E7F68';
     m.stain_baths = bl ? m.wall_baths : '#96976F';
+    m.ceil_baths = bl ? '#FBFAF7' : '#D8D0BC';
     m.trim_baths = bl ? '#FFFFFF' : '#9C8358';
     m.fixture = bl ? '#FBFCFC' : '#D9CFA9';
     m.vanity = bl === 'gut' ? '#24486E' : bl ? '#DDE0E1' : '#A4703C';
     m.door_bedrooms = on('bedrooms.doors') ? '#FFFFFF' : '#93683E';
     m.door_baths = on('baths.doors') || bl === 'gut' ? '#FFFFFF' : '#93683E';
     m.lamp_living = on('living.lights') ? '#FFE3A1' : '#8F8468';
+    m.lamp_bedrooms = on('bedrooms.lights') ? '#FFE3A1' : '#8F8468';
+    m.lamp_baths = bl ? '#FFE3A1' : '#8F8468';
     m.lamp_kitchen = on('kitchen.lights') || kl === 'gut' ? '#FFE3A1' : '#8F8468';
 
     var ep = on('exterior.paint'), wash = on('exterior.wash'), roof = picks['exterior.roof'];
@@ -92,11 +97,29 @@
     return m;
   }
 
+  // Surface pattern per area id, drawn in the shader: 1 planks, 2 carpet, 3 tile.
+  var PATTERNS = { lvp: 1, hardwood: 1, carpet: 2, tile: 3 };
+  function patterns(picks, covered) {
+    var k = [0, 2, 3, 2, 3, 0];
+    ['living', 'kitchen', 'bedrooms'].forEach(function (a) {
+      var pick = picks[a + '.floor'], gut = a === 'kitchen' && picks['kitchen.level'] === 'gut';
+      if (gut) k[AREA_IDS[a]] = PATTERNS[pick] || 1;
+      else if (pick && !covered(a + '.floor')) k[AREA_IDS[a]] = PATTERNS[pick];
+    });
+    return new Float32Array(k);
+  }
+  // 1 where the ceiling is still popcorn.
+  function popcorn(picks) {
+    return new Float32Array([0, picks['living.popcorn'] ? 0 : 1, 0, picks['bedrooms.popcorn'] ? 0 : 1, 0, 0]);
+  }
+
   // --- Mesh building ---
-  function Mesh() { this.pos = []; this.nrm = []; this.mat = []; this.area = []; }
+  var FLOOR = 10, CEILING = 20, LAMP = 30, WINDOW = 40;   // added to the area id so the shader can tell surfaces apart
+  function Mesh() { this.pos = []; this.nrm = []; this.mat = []; this.area = []; this.surface = 0; }
   Mesh.prototype.tri = function (a, b, c, n, mat, area) {
+    var surface = mat.indexOf('lamp_') === 0 ? LAMP : mat === 'glass' && area !== 'exterior' ? WINDOW : this.surface;
     this.pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-    for (var i = 0; i < 3; i++) { this.nrm.push(n[0], n[1], n[2]); this.mat.push(mat); this.area.push(AREA_IDS[area] || 0); }
+    for (var i = 0; i < 3; i++) { this.nrm.push(n[0], n[1], n[2]); this.mat.push(mat); this.area.push((AREA_IDS[area] || 0) + surface); }
   };
   Mesh.prototype.quad = function (a, b, c, d, mat, area) {
     var n = norm(cross(sub(b, a), sub(d, a)));
@@ -126,7 +149,9 @@
     var W = plan.width, D = plan.depth, E = 0.05, stories = plan.property.stories;
     var g = {
       ground: new Mesh(), rooms: new Mesh(), roof: new Mesh(), ribs: new Mesh(),
-      wallN: new Mesh(), wallS: new Mesh(), wallE: new Mesh(), wallW: new Mesh(), upper: new Mesh()
+      wallN: new Mesh(), wallS: new Mesh(), wallE: new Mesh(), wallW: new Mesh(), upper: new Mesh(),
+      // Dollhouse doors, and the full-height walls, doors and ceilings used at eye level
+      doors: new Mesh(), tall: new Mesh(), ceiling: new Mesh()
     };
 
     // Yard
@@ -158,23 +183,29 @@
     });
 
     // Rooms, partitions, furniture
-    var M = g.rooms;
+    var M = g.rooms, tall = g.tall, CEIL = WALL_H - 1;
     plan.rooms.forEach(function (r, idx) {
       var a = r.area, x = r.x, z = r.z, w = r.w, d = r.d, X = x + w, Z = z + d;
+      M.surface = FLOOR;
       M.floor(x, z, w, d, 0, 'floor_' + a, a);
       if (!r.hall) {
         // Worn traffic patch, invisible once the floor is replaced.
         M.floor(x + w * 0.3, z + d * 0.35, w * 0.32, d * 0.3, 0.03, 'worn_' + a, a);
       }
+      M.surface = 0;
+      g.ceiling.surface = CEILING;
+      g.ceiling.quad([x, CEIL, z], [x + w, CEIL, z], [x + w, CEIL, z + d], [x, CEIL, z + d], 'ceil_' + a, a);
+      g.ceiling.surface = 0;
+      if (!r.hall) g.ceiling.box(x + w / 2 - 0.7, CEIL - 0.35, z + d / 2 - 0.7, 1.4, 0.34, 1.4, 'lamp_' + a, a);
       wallsFor(r);
       if (!r.hall) furnish(r, idx);
 
       function wallsFor() {
         var sides = [
-          { edge: z < E, g: g.wallN, h: function (hh) { M.box(x, 0, z, w, hh, T / 2, 'wall_' + a, a, 'cut'); M.box(x, 0, z + T / 2, w, 0.45, 0.1, 'trim_' + a, a); } },
-          { edge: Z > D - E, g: g.wallS, h: function (hh) { M.box(x, 0, Z - T / 2, w, hh, T / 2, 'wall_' + a, a, 'cut'); M.box(x, 0, Z - T / 2 - 0.1, w, 0.45, 0.1, 'trim_' + a, a); } },
-          { edge: X > W - E, g: g.wallE, h: function (hh) { M.box(X - T / 2, 0, z, T / 2, hh, d, 'wall_' + a, a, 'cut'); M.box(X - T / 2 - 0.1, 0, z, 0.1, 0.45, d, 'trim_' + a, a); } },
-          { edge: x < E, g: g.wallW, h: function (hh) { M.box(x, 0, z, T / 2, hh, d, 'wall_' + a, a, 'cut'); M.box(x + T / 2, 0, z, 0.1, 0.45, d, 'trim_' + a, a); } }
+          { edge: z < E, g: g.wallN, h: function (hh) { M.box(x, 0, z, w, hh, T / 2, 'wall_' + a, a, 'cut'); tall.box(x, 0, z, w, CEIL, T / 2 + 0.015, 'wall_' + a, a); M.box(x, 0, z + T / 2, w, 0.45, 0.1, 'trim_' + a, a); } },
+          { edge: Z > D - E, g: g.wallS, h: function (hh) { M.box(x, 0, Z - T / 2, w, hh, T / 2, 'wall_' + a, a, 'cut'); tall.box(x, 0, Z - T / 2 - 0.015, w, CEIL, T / 2 + 0.015, 'wall_' + a, a); M.box(x, 0, Z - T / 2 - 0.1, w, 0.45, 0.1, 'trim_' + a, a); } },
+          { edge: X > W - E, g: g.wallE, h: function (hh) { M.box(X - T / 2, 0, z, T / 2, hh, d, 'wall_' + a, a, 'cut'); tall.box(X - T / 2 - 0.015, 0, z, T / 2 + 0.015, CEIL, d, 'wall_' + a, a); M.box(X - T / 2 - 0.1, 0, z, 0.1, 0.45, d, 'trim_' + a, a); } },
+          { edge: x < E, g: g.wallW, h: function (hh) { M.box(x, 0, z, T / 2, hh, d, 'wall_' + a, a, 'cut'); tall.box(x, 0, z, T / 2 + 0.015, CEIL, d, 'wall_' + a, a); M.box(x + T / 2, 0, z, 0.1, 0.45, d, 'trim_' + a, a); } }
         ];
         sides.forEach(function (s, i) {
           if (s.edge) { innerFace(s.g, i); return; }
@@ -183,8 +214,10 @@
           if (openToKitchen) return;
           if (r.name === 'Living room' && i === 2) { // leave the hall mouth open
             var hall = plan.rooms[2];
-            if (hall.z > z) M.box(X - T / 2, 0, z, T / 2, CUT_H, hall.z - z, 'wall_' + a, a, 'cut');
-            M.box(X - T / 2, 0, hall.z + hall.d, T / 2, CUT_H, Z - hall.z - hall.d, 'wall_' + a, a, 'cut');
+            [[0, CUT_H, M, 0], [0, CEIL, tall, 0.015]].forEach(function (v) {
+              if (hall.z > z) v[2].box(X - T / 2 - v[3], v[0], z, T / 2 + v[3], v[1], hall.z - z, 'wall_' + a, a, 'cut');
+              v[2].box(X - T / 2 - v[3], v[0], hall.z + hall.d, T / 2 + v[3], v[1], Z - hall.z - hall.d, 'wall_' + a, a, 'cut');
+            });
             return;
           }
           s.h(CUT_H);
@@ -193,8 +226,14 @@
         if (r.row != null) {
           var dw = Math.min(2.8, w * 0.42), dx = x + w * 0.5 - dw / 2, dz = r.row === 0 ? Z - T / 2 - 0.12 : z - 0.12;
           var mat = a === 'living' ? 'door_bedrooms' : 'door_' + a;
-          M.box(dx, 0, dz, dw, CUT_H - 0.12, T / 2 + 0.24, mat, a);
-          M.box(dx + dw * 0.8, 1.9, dz - 0.1, 0.22, 0.22, T / 2 + 0.44, 'chrome', a);
+          [[g.doors, CUT_H - 0.12, 1.9], [tall, 6.8, 3.1]].forEach(function (v) {
+            v[0].box(dx, 0, dz, dw, v[1], T / 2 + 0.24, mat, a);
+            v[0].box(dx + dw * 0.8, v[2], dz - 0.1, 0.22, 0.22, T / 2 + 0.44, 'chrome', a);
+          });
+          // Casing and door panels, only visible up close
+          [-0.3, dw].forEach(function (o) { tall.box(dx + o, 0, dz - 0.03, 0.3, 7.1, T / 2 + 0.3, 'trim_' + a, a); });
+          tall.box(dx - 0.3, 6.8, dz - 0.03, dw + 0.6, 0.3, T / 2 + 0.3, 'trim_' + a, a);
+          [0.7, 3.8].forEach(function (y) { tall.box(dx + dw * 0.18, y, dz - 0.05, dw * 0.64, 2.4, T / 2 + 0.34, mat, a); });
         }
       }
 
@@ -210,9 +249,11 @@
         face(0, 1, 0, h, i, wm);
         face(0, 1, 0, 0.45, 0.12, tm);
         var span = side < 2 ? w : d;
+        if (a === 'kitchen' && side === 0) { face(0, 0.82, 3.05, 5, 0.05, 'splash'); return; }   // cabinets cover this wall
         if (span > 5) {
           face(0.32, 0.68, 3, 6.9, 0.05, tm);
           face(0.35, 0.65, 3.25, 6.65, 0.08, 'glass');
+          face(0.495, 0.505, 3.25, 6.65, 0.1, tm); face(0.35, 0.65, 4.9, 5.02, 0.1, tm);
           face(0.08, 0.2, 4.6, 6.2, 0.05, sm);
           face(0.78, 0.94, 0.7, 2.2, 0.05, sm);
         }
@@ -227,11 +268,17 @@
         M.box(x + w - 3.2, 0, z, 2.8, 5.9, 2.4, 'appliance', a); M.box(x + w - 1.9, 0.6, z + 2.4, 0.14, 4.6, 0.14, 'chrome', a);
         M.box(x + w * 0.42, 0, z + 0.05, 2.4, 2.95, 2.15, 'appliance', a); M.box(x + w * 0.42 + 0.2, 2.96, z + 0.3, 2, 0.12, 1.6, 'cut', a);
         for (var c = 0; c < 4; c++) M.box(x + 1 + c * ((w - 5) / 4), 5, z, (w - 5) / 4 - 0.12, 2, 1, 'cabinet', a);
+        for (var q = 0; q < 4; q++) M.box(x + 1.5 + q * ((w - 5) / 4), 5.15, z + 1, 0.07, 0.6, 0.08, 'chrome', a);
+        for (var u = 2.6; u < w - 4; u += 1.7) if (Math.abs(u - (w * 0.42 + 1.2)) > 1.5) {
+          M.box(x + u, 1.9, z + 2, 0.6, 0.08, 0.08, 'chrome', a);
+          M.box(x + u + 0.8, 0.15, z + 2, 0.03, 2.5, 0.02, 'cut', a);
+        }
         if (d > 8.5 && w > 11) {
           M.box(x + w * 0.38, 0, z + d * 0.52, w * 0.4, 2.8, 2.6, 'cabinet', a);
           M.box(x + w * 0.38 - 0.3, 2.8, z + d * 0.52 - 0.25, w * 0.4 + 0.6, 0.28, 3.1, 'counter', a);
           M.box(x + w * 0.47, 6.6, z + d * 0.52 + 0.9, 0.7, 0.6, 0.7, 'lamp_kitchen', a);
           M.box(x + w * 0.65, 6.6, z + d * 0.52 + 0.9, 0.7, 0.6, 0.7, 'lamp_kitchen', a);
+          [0.47, 0.65].forEach(function (u) { tall.box(x + w * u + 0.32, 7.2, z + d * 0.52 + 1.22, 0.06, CEIL - 7.2, 0.06, 'cut', a); });
         }
       } else if (r.name === 'Living room') {
         var cx = x + w * 0.42, cz = z + d * 0.52, sw = Math.min(8, w * 0.5);
@@ -253,6 +300,7 @@
         var rear = r.row === 0, tz = rear ? z : z + d - 2.6;
         M.box(x, 0, tz, Math.min(w, 5.4), 1.7, 2.6, 'fixture', a); M.box(x + 0.35, 1.45, tz + 0.35, Math.min(w, 5.4) - 0.7, 0.3, 1.9, 'glassDark', a);
         M.box(x, 0, z + d * 0.42, 1.7, 2.7, Math.min(3, d * 0.3), 'vanity', a); M.box(x, 2.7, z + d * 0.42, 1.85, 0.25, Math.min(3, d * 0.3), 'fixture', a);
+        tall.box(x - 0.1, 3.9, z + d * 0.42 + 0.2, 0.12, 2.7, Math.min(3, d * 0.3) - 0.4, 'mirror', a);
         M.box(x + w - 2.2, 0, z + d * 0.45, 1.5, 1.4, 1.4, 'fixture', a); M.box(x + w - 0.8, 0, z + d * 0.45 - 0.1, 0.7, 2.6, 1.6, 'fixture', a);
       } else {
         M.box(x + 0.2, 0, z + 0.4, 2.4, 3.2, 2.4, 'white', a); M.box(x + 2.8, 0, z + 0.4, 2.4, 3.2, 2.4, 'white', a);
@@ -333,21 +381,39 @@
 
   // --- Shaders ---
   var VS = '#version 300 es\n' +
-    'layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec3 aCol; layout(location=3) in float aArea;' +
-    'uniform mat4 uVP, uLight; uniform float uLift; out vec3 vN, vC, vP; out vec4 vL; flat out float vA;' +
-    'void main(){ vec3 p = aPos + vec3(0., uLift, 0.); vN = aNrm; vC = aCol; vP = p; vA = aArea;' +
+    'layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec3 aCol; layout(location=3) in float aArea; layout(location=4) in vec3 aOld;' +
+    'uniform mat4 uVP, uLight; uniform float uLift; out vec3 vN, vC, vP, vO; out vec4 vL; flat out float vA;' +
+    'void main(){ vec3 p = aPos + vec3(0., uLift, 0.); vN = aNrm; vC = aCol; vO = aOld; vP = p; vA = aArea;' +
     ' vL = uLight * vec4(p + aNrm * .12, 1.); gl_Position = uVP * vec4(p, 1.); }';
   var FS = '#version 300 es\nprecision highp float; precision highp sampler2DShadow;' +
-    'in vec3 vN, vC, vP; in vec4 vL; flat in float vA; out vec4 o;' +
-    'uniform sampler2DShadow uShadow; uniform vec3 uSun, uFade; uniform float uAlpha, uHover, uSel, uPulse;' +
-    'void main(){ vec3 n = normalize(vN); vec3 s = vL.xyz / vL.w * .5 + .5; float lit = 0.;' +
+    'in vec3 vN, vC, vP, vO; in vec4 vL; flat in float vA; out vec4 o;' +
+    'uniform sampler2DShadow uShadow; uniform vec3 uSun, uFade; uniform float uAlpha, uHover, uSel, uPulse, uSplit; uniform float uKind[6], uKindOld[6], uPop[6], uPopOld[6];' +
+    'float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }' +
+    // Thin line every whole unit of v, fading out once it is too small to see cleanly.
+    'float seam(float v, float w){ float f = fwidth(v); float e = abs(fract(v + .5) - .5); return (1. - smoothstep(w, w + f * 1.2, e)) * (1. - smoothstep(.12, .45, f)); }' +
+    'vec3 floorPattern(vec3 c, float kind, vec2 p){' +
+    ' if (kind < .5) return c;' +
+    ' if (kind < 1.5) { float r = floor(p.y / .58); float u = p.x / 4.2 + hash(vec2(r, 3.)) * 9.; float t = hash(vec2(r, floor(u)));' +
+    '  float g = hash(vec2(floor(p.x * 5. + t * 40.), floor(p.y * 28.))); float near = 1. - smoothstep(.05, .5, fwidth(p.y) * 8.);' +
+    '  return c * (.88 + .22 * t + (g - .5) * .06 * near) * (1. - .42 * max(seam(p.y / .58, .012), seam(u, .002))); }' +
+    ' if (kind < 2.5) { float near = 1. - smoothstep(.02, .2, fwidth(p.x)); return c * (1. + (hash(floor(p * 14.)) - .5) * .13 * near); }' +
+    ' float t = hash(floor(p / 1.1)); return mix(c * (.96 + .07 * t), c * .72, max(seam(p.x / 1.1, .012), seam(p.y / 1.1, .012))); }' +
+    'void main(){ vec3 n = normalize(vN); float area = mod(vA, 10.); int id = int(area + .5); bool old = gl_FragCoord.x < uSplit; vec3 base = old ? vO : vC;' +
+    ' if (vA > 9.5 && vA < 19.5) base = floorPattern(base, old ? uKindOld[id] : uKind[id], vP.xz);' +
+    ' if (vA > 19.5 && (old ? uPopOld[id] : uPop[id]) > .5) base *= 1. + (hash(floor(vP.xz * 11.)) - .5) * .16 * (1. - smoothstep(.02, .25, fwidth(vP.x)));' +
+    // Soft contact shading where walls meet the floor and ceiling.
+    ' if (abs(n.y) < .5 && area > .5 && area < 4.5) base *= mix(.84, 1., smoothstep(0., 1.8, vP.y)) * mix(1., .9, smoothstep(6., 8., vP.y));' +
+    ' vec3 s = vL.xyz / vL.w * .5 + .5; float lit = 0.;' +
     ' for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) lit += texture(uShadow, vec3(s.xy + vec2(x, y) / ' + SHADOW_SIZE + '., s.z - .0012));' +
     ' lit /= 9.; if (s.x < 0. || s.x > 1. || s.y < 0. || s.y > 1.) lit = 1.;' +
     ' float d = max(dot(n, uSun), 0.) * lit; float sky = .5 + .5 * n.y;' +
     ' vec3 amb = mix(vec3(.40, .37, .36), vec3(.60, .66, .74), sky);' +
-    ' vec3 c = vC * (amb + d * vec3(1.02, .95, .82) * .78);' +
-    ' if (vA > .5 && abs(vA - uHover) < .5 && uHover != uSel) c *= 1.1;' +
-    ' if (vA > .5 && abs(vA - uSel) < .5) c = c * (1. + .22 * uPulse) + vec3(.06, .02, .01) * uPulse;' +
+    ' vec3 c = base * (amb + d * vec3(1.02, .95, .82) * .78);' +
+    ' if (vA > 19.5 && vA < 29.5) c = base * (vec3(.80, .81, .83) + .05 * sin(vP.x * .12 + vP.z * .1));' +
+    ' if (vA > 29.5 && vA < 39.5) c = base * 1.15;' +
+    ' if (vA > 39.5) { float h = vP.y + .25 * sin(vP.x * .9 + vP.z * .7); c = mix(vec3(.30, .50, .20), mix(vec3(.78, .90, .97), vec3(.45, .70, .92), smoothstep(4.6, 6.6, h)), smoothstep(4.2, 4.5, h)); if (old) c *= vec3(.80, .78, .66); }' +
+    ' if (area > .5 && abs(area - uHover) < .5 && uHover != uSel) c *= 1.1;' +
+    ' if (area > .5 && abs(area - uSel) < .5) c = c * (1. + .22 * uPulse) + vec3(.06, .02, .01) * uPulse;' +
     ' float a = uAlpha; if (uFade.z > 0.) a *= 1. - smoothstep(uFade.z * .55, uFade.z, distance(vP.xz, uFade.xy));' +
     ' o = vec4(pow(c, vec3(1. / 2.2)) * a, a); }';
   var SVS = '#version 300 es\nlayout(location=0) in vec3 aPos; uniform mat4 uLight; void main(){ gl_Position = uLight * vec4(aPos, 1.); }';
@@ -364,7 +430,7 @@
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
     var u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-    for (var i = 0; i < n; i++) { var name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
+    for (var i = 0; i < n; i++) { var name = gl.getActiveUniform(p, i).name.replace('[0]', ''); u[name] = gl.getUniformLocation(p, name); }
     return { p: p, u: u };
   }
 
@@ -389,6 +455,11 @@
     var house = null, plan = null, groups = {}, colors = {}, goal = {}, colorsMoving = true;
     var cam = { yaw: 0.62, pitch: 0.86, zoom: 1, tx: 0, tz: 0, ty: 2, dist: 80 };
     var want = { yaw: 0.62, pitch: 0.86, zoom: 1, tx: 0, tz: 0, ty: 2 };
+    var kinds = null, pops = null, oldKinds = patterns({}, function () { return false; }), oldPops = popcorn({}), oldLook = look({}, function () { return false; });
+    // Eye-level camera: where you stand, which way you look, and 0..1 for how far inside you are.
+    var walk = { x: 0, z: 0, yaw: 0, pitch: 0 }, wantWalk = { x: 0, z: 0, yaw: 0, pitch: 0 }, inside = 0, wantInside = 0, spot = null;
+    var split = -1, film = false, spin = 0, quality = 1, slow = 0;
+    oldLook.roofRib = oldLook.roof;
     var metal = false, closed = 0, wantClosed = 0, selected = null, hover = 0, pulse = 0, frame = 0, last = 0, vp = null, eye = null;
 
     function attrib(loc, data, size, usage) {
@@ -407,11 +478,14 @@
         if (!n) return;
         gl.bindVertexArray(vao);
         var col = new Float32Array(n * 3);
-        var bufs = [attrib(0, new Float32Array(m.pos), 3), attrib(1, new Float32Array(m.nrm), 3), attrib(2, col, 3, gl.DYNAMIC_DRAW), attrib(3, new Float32Array(m.area), 1)];
+        var old = new Float32Array(n * 3);
+        for (var v = 0; v < n; v++) old.set(hex(oldLook[m.mat[v]]), v * 3);
+        var bufs = [attrib(0, new Float32Array(m.pos), 3), attrib(1, new Float32Array(m.nrm), 3), attrib(2, col, 3, gl.DYNAMIC_DRAW), attrib(3, new Float32Array(m.area), 1), attrib(4, old, 3)];
         groups[k] = { vao: vao, n: n, mat: m.mat, col: col, colBuf: bufs[2], buffers: bufs };
       });
       gl.bindVertexArray(null);
       colorsMoving = true;
+      if (spot) stand(spot.area, spot.index);
       aim(true);
       invalidate();
     }
@@ -419,6 +493,7 @@
     function setLook(picks, covered) {
       var m = look(picks, covered);
       metal = picks['exterior.roof'] === 'metal';
+      kinds = patterns(picks, covered); pops = popcorn(picks);
       Object.keys(m).forEach(function (k) { goal[k] = hex(m[k]); if (!colors[k] || still) colors[k] = goal[k].slice(); });
       colorsMoving = true;
       invalidate();
@@ -442,6 +517,33 @@
       if (snap || still) { cam.tx = want.tx; cam.tz = want.tz; cam.ty = want.ty; closed = wantClosed; }
     }
 
+    // Pick a place to stand in a room: near the hall side, looking across at the far corner.
+    function stand(area, index) {
+      var list = plan.rooms.filter(function (r) { return r.area === area && !r.hall; });
+      if (!list.length) return false;
+      var i = ((index || 0) % list.length + list.length) % list.length, r = list[i], from, to;
+      if (r.name === 'Kitchen') { from = [r.x + r.w - 2, r.z + r.d + 3.5]; to = [r.x + r.w * 0.36, r.z]; }
+      else if (r.name === 'Living room') { from = [r.x + r.w - 1.6, r.z + 0.5]; to = [r.x + r.w * 0.25, r.z + r.d]; }
+      else {
+        var hallSide = r.row === 0 ? r.z + r.d - 1.3 : r.z + 1.3, far = r.row === 0 ? r.z : r.z + r.d, narrow = area === 'baths';
+        from = [r.x + r.w - (narrow ? 1.6 : 1.4), hallSide]; to = [r.x + r.w * (narrow ? 0.38 : 0.3), far];
+      }
+      var yaw = Math.atan2(to[0] - from[0], to[1] - from[1]);
+      while (yaw - walk.yaw > Math.PI) yaw -= Math.PI * 2;
+      while (yaw - walk.yaw < -Math.PI) yaw += Math.PI * 2;
+      wantWalk = { x: from[0], z: from[1], yaw: yaw, pitch: -0.13 };
+      // Changing rooms is a cut, then a short pan. Gliding would fly the camera through walls.
+      if (!spot || still || spot.area !== area || spot.index !== i) walk = { x: from[0], z: from[1], yaw: yaw + (still ? 0 : 0.35), pitch: -0.13 };
+      spot = { area: area, index: i, count: list.length, name: r.name };
+      return true;
+    }
+    function enter(area, index) {
+      if (!house || !stand(area, index)) return null;
+      wantInside = 1; hover = 0; invalidate();
+      return spot;
+    }
+    function leave() { wantInside = 0; spot = null; invalidate(); }
+
     function select(area) {
       if (area === selected) return;
       selected = area; pulse = 1;
@@ -459,7 +561,10 @@
     }
 
     function step(dt) {
-      var k = still ? 1 : 1 - Math.exp(-dt * 7), moving = false;
+      var k = still ? 1 : 1 - Math.exp(-dt * (film ? 3.2 : 7)), moving = film;
+      if (spin) want.yaw += spin * dt;
+      ['x', 'z', 'yaw', 'pitch'].forEach(function (key) { if (approach(walk, wantWalk, key, k)) moving = true; });
+      var w = { v: inside }; if (approach(w, { v: wantInside }, 'v', k * 0.6)) moving = true; inside = w.v;
       ['yaw', 'pitch', 'zoom', 'tx', 'tz', 'ty'].forEach(function (key) { if (approach(cam, want, key, k)) moving = true; });
       var c = { v: closed }; if (approach(c, { v: wantClosed }, 'v', k * 0.8)) moving = true; closed = c.v;
       if (pulse > 0) { pulse = still ? 0 : Math.max(0, pulse - dt * 1.4); moving = true; }
@@ -484,11 +589,16 @@
     function draw(now) {
       frame = 0;
       if (!house) return;
-      var dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
+      var dt = Math.min(0.1, last ? (now - last) / 1000 : 0.016);
       var moving = step(dt);
+      // Drop resolution when frames run long, so older phones stay smooth.
+      if (last) {
+        slow = now - last > 45 ? slow + 1 : Math.max(0, slow - 1);
+        if (slow > 14 && quality > 0.5) { quality *= 0.8; slow = 0; }
+      }
       last = moving ? now : 0;
 
-      var ratio = Math.min(2, window.devicePixelRatio || 1), cw = canvas.clientWidth, ch = canvas.clientHeight;
+      var ratio = Math.min(2, window.devicePixelRatio || 1) * quality, cw = canvas.clientWidth, ch = canvas.clientHeight;
       if (!cw || !ch) return;
       var pw = Math.round(cw * ratio), ph = Math.round(ch * ratio);
       if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
@@ -497,7 +607,15 @@
       var fit = size / 2 / Math.tan(fov / 2) / Math.min(aspect, 1.45) * (1 + closed * 0.12 * plan.property.stories);
       var dist = fit * 1.12 / (aspect < 1.2 ? 1 + (cam.zoom - 1) * 0.4 : cam.zoom);
       eye = [cam.tx + Math.sin(cam.yaw) * Math.cos(cam.pitch) * dist, cam.ty + Math.sin(cam.pitch) * dist, cam.tz + Math.cos(cam.yaw) * Math.cos(cam.pitch) * dist];
-      vp = mul(perspective(fov, aspect, dist * 0.2, dist * 3), lookAt(eye, [cam.tx, cam.ty, cam.tz]));
+      var at = [cam.tx, cam.ty, cam.tz], near = dist * 0.2, far = dist * 3;
+      if (inside > 0) {
+        var s = inside * inside * (3 - 2 * inside), cp = Math.cos(walk.pitch), stood = [walk.x, 5.4, walk.z];
+        var ahead = [walk.x + Math.sin(walk.yaw) * cp * 9, 5.4 + Math.sin(walk.pitch) * 9, walk.z + Math.cos(walk.yaw) * cp * 9];
+        for (var i = 0; i < 3; i++) { eye[i] += (stood[i] - eye[i]) * s; at[i] += (ahead[i] - at[i]) * s; }
+        fov += (1.12 - fov) * s;
+        near += (0.15 - near) * Math.sqrt(s);
+      }
+      vp = mul(perspective(fov, aspect, near, far), lookAt(eye, at));
 
       var sun = norm([0.48, 0.9, 0.42]), R = Math.max(house.W, house.D) * 0.95 + 8, c = [house.W / 2, 0, house.D / 2];
       var light = mul(ortho(R, 1, R * 5), lookAt([c[0] + sun[0] * R * 2.4, sun[1] * R * 2.4, c[2] + sun[2] * R * 2.4], c));
@@ -507,7 +625,10 @@
       var facing = { wallN: eye[2] < 0, wallS: eye[2] > house.D, wallE: eye[0] > house.W, wallW: eye[0] < 0 };
       var show = {};
       Object.keys(groups).forEach(function (g) {
-        if (g in facing) show[g] = facing[g] ? closed : 1;
+        if (g in facing) show[g] = facing[g] ? Math.max(closed, Math.min(1, inside * 1.5)) : 1;
+        else if (g === 'tall') show[g] = Math.min(1, inside * 1.5);
+        else if (g === 'ceiling') show[g] = Math.min(1, Math.max(0, inside * 4 - 2.6));
+        else if (g === 'doors') show[g] = inside > 0.5 ? 0 : 1;
         else if (g === 'roof' || g === 'upper') show[g] = closed;
         else if (g === 'ribs') show[g] = metal ? closed : 0;
         else show[g] = 1;
@@ -519,7 +640,8 @@
       gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
       gl.useProgram(shadow.p); gl.uniformMatrix4fv(shadow.u.uLight, false, light);
       Object.keys(groups).forEach(function (g) {
-        if (g === 'ground' ? false : show[g] < 0.6) return;
+        // The ceiling casts no shadow, so rooms stay bright at eye level.
+        if (g === 'ceiling' || (g !== 'ground' && show[g] < 0.6)) return;
         gl.bindVertexArray(groups[g].vao); gl.drawArrays(gl.TRIANGLES, 0, groups[g].n);
       });
 
@@ -530,8 +652,11 @@
       gl.useProgram(main.p);
       gl.uniformMatrix4fv(main.u.uVP, false, vp); gl.uniformMatrix4fv(main.u.uLight, false, light);
       gl.uniform3fv(main.u.uSun, sun); gl.uniform1i(main.u.uShadow, 0);
-      gl.uniform1f(main.u.uHover, hover); gl.uniform1f(main.u.uSel, out ? -1 : (AREA_IDS[selected] || -1)); gl.uniform1f(main.u.uPulse, pulse);
-      ['ground', 'rooms', 'wallN', 'wallE', 'wallS', 'wallW', 'upper', 'roof', 'ribs'].forEach(function (g) {
+      gl.uniform1f(main.u.uSplit, split < 0 ? -1 : split * pw);
+      gl.uniform1fv(main.u.uKind, kinds || oldKinds); gl.uniform1fv(main.u.uKindOld, oldKinds);
+      gl.uniform1fv(main.u.uPop, pops || oldPops); gl.uniform1fv(main.u.uPopOld, oldPops);
+      gl.uniform1f(main.u.uHover, hover); gl.uniform1f(main.u.uSel, out || inside > 0.5 ? -1 : (AREA_IDS[selected] || -1)); gl.uniform1f(main.u.uPulse, pulse);
+      ['ground', 'rooms', 'doors', 'tall', 'wallN', 'wallE', 'wallS', 'wallW', 'ceiling', 'upper', 'roof', 'ribs'].forEach(function (g) {
         var o = groups[g];
         if (!o || show[g] < 0.02) return;
         var lift = g === 'roof' || g === 'ribs' ? (1 - closed) * 16 : g === 'upper' ? (1 - closed) * 8 : 0;
@@ -549,7 +674,7 @@
     // Screen position (CSS px) of an area's label.
     function project(area) {
       var p = anchor(area);
-      if (!p || !vp) return null;
+      if (!p || !vp || inside > 0.05) return null;
       var w = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15];
       return {
         x: ((vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12]) / w * 0.5 + 0.5) * canvas.clientWidth,
@@ -559,7 +684,7 @@
 
     // Which area is under a pointer: cast a ray to the floor.
     function areaAt(e) {
-      if (!house || !eye) return null;
+      if (!house || !eye || wantInside || inside > 0.05) return null;
       if (closed > 0.5) return 'exterior';
       var r = canvas.getBoundingClientRect(), nx = (e.clientX - r.left) / r.width * 2 - 1, ny = 1 - (e.clientY - r.top) / r.height * 2;
       var f = norm(sub([cam.tx, cam.ty, cam.tz], eye)), rt = norm(cross(f, [0, 1, 0])), up = cross(rt, f), t = Math.tan(0.25), as = r.width / r.height;
@@ -573,7 +698,9 @@
 
     var drag = null;
     canvas.addEventListener('pointerdown', function (e) {
-      drag = { x: e.clientX, y: e.clientY, yaw: want.yaw, pitch: want.pitch, moved: false };
+      if (film) return;
+      drag = wantInside ? { x: e.clientX, y: e.clientY, yaw: wantWalk.yaw, pitch: wantWalk.pitch, moved: false, look: true }
+        : { x: e.clientX, y: e.clientY, yaw: want.yaw, pitch: want.pitch, moved: false };
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', function (e) {
@@ -581,6 +708,12 @@
         var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
         if (Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true;
         if (!drag.moved) return;
+        if (drag.look) {
+          wantWalk.yaw = walk.yaw = drag.yaw + dx * 0.005;
+          if (e.pointerType !== 'touch') wantWalk.pitch = walk.pitch = Math.min(0.9, Math.max(-0.9, drag.pitch + dy * 0.004));
+          invalidate();
+          return;
+        }
         want.yaw = cam.yaw = drag.yaw - dx * 0.008;
         // Touch drags vertically to scroll the page (touch-action: pan-y), so only a mouse tilts.
         if (e.pointerType !== 'touch') want.pitch = cam.pitch = Math.min(1.45, Math.max(0.2, drag.pitch + dy * 0.006));
@@ -602,7 +735,18 @@
 
     return {
       setPlan: setPlan, setLook: setLook, select: select, invalidate: invalidate,
-      rotate: function (by) { want.yaw += by; invalidate(); }
+      rotate: function (by) { if (wantInside) wantWalk.yaw -= by; else want.yaw += by; invalidate(); },
+      enter: enter, leave: leave,
+      // Film camera: go to an area at a given tilt and zoom.
+      shot: function (o) {
+        selected = o.area || null; pulse = 0;
+        aim(); want.pitch = o.pitch; want.zoom = o.zoom;
+        invalidate();
+      },
+      // Compare with the house as it was: x is 0..1 across the canvas, or null for off.
+      setSplit: function (x) { split = x == null ? -1 : x; invalidate(); },
+      // Film mode slows the camera and keeps it turning at spin radians per second.
+      setFilm: function (on, turn) { film = on; spin = on && !still ? turn || 0 : 0; invalidate(); }
     };
   }
 

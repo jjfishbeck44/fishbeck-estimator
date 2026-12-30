@@ -123,6 +123,14 @@
     ];
   };
 
+  // How involved a remodel is. Each size prices one third of the full range, so "easy" and
+  // "hard" stay inside Fishbeck's own low and high.
+  var JOB_SIZES = [
+    { key: 'easy', label: 'Easy', from: 0, to: 1 / 3 },
+    { key: 'typical', label: 'Typical', from: 1 / 3, to: 2 / 3 },
+    { key: 'hard', label: 'Hard', from: 2 / 3, to: 1 }
+  ];
+
   var AREAS = [
     { key: 'living', label: 'Living & hall', short: 'Living' },
     { key: 'kitchen', label: 'Kitchen' },
@@ -141,7 +149,7 @@
     item('living.patch', 'living', one('Patch drywall', 'patch', fixed(3))),
     item('living.lights', 'living', one('Light fixtures', 'light', fixed(3))),
 
-    item('kitchen.level', 'kitchen', choice('Kitchen remodel', LEVELS('kitchen'), fixed(1))),
+    item('kitchen.level', 'kitchen', choice('Kitchen remodel', LEVELS('kitchen'), fixed(1)), { graded: true }),
     // A gut rebuild already covers these, so pricing them again would double count.
     item('kitchen.floor', 'kitchen', choice('New flooring', [FLOORS[0], { key: 'tile', label: 'Tile', rate: 'tile' }], areaQty('floor', 'kitchen')), { coveredBy: ['kitchen.level', 'gut'] }),
     item('kitchen.paint', 'kitchen', one('Paint walls', 'paint', areaQty('wall', 'kitchen')), { coveredBy: ['kitchen.level', 'gut'] }),
@@ -156,7 +164,7 @@
     item('bedrooms.doors', 'bedrooms', one('New interior doors', 'door', function (t) { return t.property.beds; })),
     item('bedrooms.lights', 'bedrooms', one('Light fixtures', 'light', function (t) { return t.property.beds; })),
 
-    item('baths.level', 'baths', choice('Bathroom remodel', LEVELS('bath'), function (t) { return t.property.baths; })),
+    item('baths.level', 'baths', choice('Bathroom remodel', LEVELS('bath'), function (t) { return t.property.baths; }), { graded: true }),
     item('baths.doors', 'baths', one('New interior doors', 'door', function (t) { return t.property.baths; }), { coveredBy: ['baths.level', 'gut'] }),
 
     item('exterior.roof', 'exterior', choice('Roof', [
@@ -213,7 +221,14 @@
     return Math.round((opt.qty || def.qty)(t));
   }
 
-  // state: { property, picks: {itemId: optionKey}, qty: {itemId: number}, trades: [key], allowance }
+  function sizeOf(def, key) { return def.graded ? JOB_SIZES.filter(function (s) { return s.key === key; })[0] || null : null; }
+  function sizedRange(range, size) {
+    if (!size) return range;
+    var span = range[1] - range[0];
+    return [Math.round(range[0] + span * size.from), Math.round(range[0] + span * size.to)];
+  }
+
+  // state: { property, picks: {itemId: optionKey}, qty: {itemId: number}, job: {itemId: sizeKey}, trades: [key], allowance }
   function estimate(state) {
     state = state || {};
     var t = takeoff(state.property), picks = state.picks || {}, overrides = state.qty || {};
@@ -222,12 +237,12 @@
     ITEMS.forEach(function (def) {
       var opt = optionOf(def, picks[def.id]);
       if (!opt || isCovered(def, picks)) return;
-      var rate = rates[opt.rate];
+      var rate = rates[opt.rate], size = sizeOf(def, (state.job || {})[def.id]), price = sizedRange(rate.range, size);
       var q = overrides[def.id] != null ? Math.max(0, num(overrides[def.id])) : defaultQty(def, opt.key, t);
       var line = {
-        id: def.id, area: def.area, label: def.label + (opt.label ? ': ' + opt.label.toLowerCase() : ''),
-        qty: q, unit: rate.unit, rate: rate.range,
-        low: Math.round(q * rate.range[0]), high: Math.round(q * rate.range[1])
+        id: def.id, area: def.area, label: def.label + (opt.label ? ': ' + opt.label.toLowerCase() : '') + (size ? ' (' + size.key + ' job)' : ''),
+        qty: q, unit: rate.unit, rate: price,
+        low: Math.round(q * price[0]), high: Math.round(q * price[1])
       };
       lines.push(line);
       low += line.low; high += line.high;
@@ -307,7 +322,7 @@
   }
 
   return {
-    AREAS: AREAS, ITEMS: ITEMS, TRADES: TRADES, PRESETS: PRESETS, LIMITS: LIMITS,
+    AREAS: AREAS, ITEMS: ITEMS, JOB_SIZES: JOB_SIZES, TRADES: TRADES, PRESETS: PRESETS, LIMITS: LIMITS,
     property: property, floorPlan: floorPlan, takeoff: takeoff, defaultQty: defaultQty,
     isCovered: isCovered, estimate: estimate, simulate: simulate
   };
