@@ -95,6 +95,7 @@ tests/
   estimatorExports.test.js # jsdom tests: PDF button + history comparison
   rehab-math.test.js   # Rehab Calculator: rate sources, floor plan, budget, deal simulation
   rehab-parse.test.js  # Plain-English descriptions to picks, deal numbers, and flagged trades
+  rehab-board.test.js  # Ranking saved houses against one goal
   rehabCalculator.test.js # jsdom tests for the Rehab Calculator page
   siteIntegrity.test.js # Broken links, missing rewrites, sitemap gaps, unstyled classes
 ```
@@ -223,6 +224,10 @@ template, first established by the **Mulch Calculator**. To add a new tool, clon
 - `rehab-film.js` builds the "Play the renovation" scenes and records them with `MediaRecorder`.
 - "How hard is the job?" (`JOB_SIZES` in `rehab-math.js`) prices the lower, middle or upper third of a
   remodel's own range. It never goes outside the sourced low and high.
+- `rehab-houses.js` stores saved houses (`localStorage`, `fishbeck_rehab_houses`, max 20) and renders the
+  comparison board at `#houses`. An open saved house autosaves; anything that swaps in a different
+  house must go through `swap()` in `rehab-calculator.js` so it can't overwrite one.
+- `rehab-board.js` ranks houses. All are simulated against one shared goal, never their own.
 - Its rates (`pricing.js` → `rehab`) are **not placeholders**. Each names its source: a
   `Market_Rates_2024.csv` id or a line in `lib/prompt.js`. `tests/rehab-math.test.js` fails if they drift.
 - State is saved to `localStorage` (`fishbeck_rehab_draft`) and shared via `#d=` links; both are

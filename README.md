@@ -142,7 +142,7 @@ At 100 estimates per month, expect roughly **$1-2/month** total.
 - **Smart proposal email** — "Request My Proposal" pre-fills the email with the full formatted estimate, plus phone CTA
 - **Share button** — Native sharing on mobile (Web Share API), clipboard fallback on desktop
 - **Project name labels** — Optional label for each estimate (e.g., "123 Main St") shown in history and results
-- **Rehab Calculator** — Describe a house out loud or in writing, walk through it in 3D, compare before and after, save a renovation video, and see the budget and deal odds (`/tools/rehab-calculator`)
+- **Rehab Calculator** — Describe a house out loud or in writing, walk through it in 3D, compare before and after, save a renovation video, see the budget and deal odds, and rank saved houses side by side (`/tools/rehab-calculator`)
 - **Cost breakdown chart** — Visual bar chart showing where the money goes across line items
 - **Re-estimate** — One-click button to re-submit the same description for a fresh estimate
 - **Project summary** — Results view shows the original project description for context
