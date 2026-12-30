@@ -94,6 +94,7 @@ tests/
   pdf-export.test.js   # PDF writer structure/pagination tests (pure, no DOM)
   estimatorExports.test.js # jsdom tests: PDF button + history comparison
   rehab-math.test.js   # Rehab Calculator: rate sources, floor plan, budget, deal simulation
+  rehab-parse.test.js  # Plain-English descriptions to picks, deal numbers, and flagged trades
   rehabCalculator.test.js # jsdom tests for the Rehab Calculator page
   siteIntegrity.test.js # Broken links, missing rewrites, sitemap gaps, unstyled classes
 ```
@@ -217,6 +218,11 @@ template, first established by the **Mulch Calculator**. To add a new tool, clon
   the 3D model, then feeds the budget and a seeded 10,000-run profit simulation.
 - `rehab-scene.js` is a dependency-free WebGL2 renderer (CSP blocks CDN libraries). It returns
   `null` without WebGL2 and the page keeps working.
+- `rehab-parse.js` turns typed or spoken English into picks. It is rule-based and runs locally on
+  every keystroke; it makes no API call. Add a case to `tests/rehab-parse.test.js` with every new phrase.
+- `rehab-film.js` builds the "Play the renovation" scenes and records them with `MediaRecorder`.
+- "How hard is the job?" (`JOB_SIZES` in `rehab-math.js`) prices the lower, middle or upper third of a
+  remodel's own range. It never goes outside the sourced low and high.
 - Its rates (`pricing.js` → `rehab`) are **not placeholders**. Each names its source: a
   `Market_Rates_2024.csv` id or a line in `lib/prompt.js`. `tests/rehab-math.test.js` fails if they drift.
 - State is saved to `localStorage` (`fishbeck_rehab_draft`) and shared via `#d=` links; both are
