@@ -147,3 +147,42 @@ describe('simulate', () => {
     expect(rehab.simulate().valid).toBe(false);
   });
 });
+
+describe('job difficulty', () => {
+  const price = (size, key = 'gut') => rehab.estimate({ property: PROPERTY, picks: { 'kitchen.level': key }, job: { 'kitchen.level': size } }).lines[0];
+
+  test('splits the kitchen gut range into thirds that meet end to end', () => {
+    const [easy, typical, hard] = ['easy', 'typical', 'hard'].map((s) => price(s));
+    const [lo, hi] = pricing.rehab.rates.kitchenGut.range;
+    expect([easy.low, hard.high]).toEqual([lo, hi]);
+    expect([easy.high, typical.high]).toEqual([typical.low, hard.low]);
+    expect(easy.label).toContain('(easy job)');
+  });
+
+  test('unset or unknown keeps the full range, and only remodels are graded', () => {
+    expect([price(undefined).low, price('nope').high]).toEqual(pricing.rehab.rates.kitchenGut.range);
+    const paint = rehab.estimate({ property: PROPERTY, picks: { 'living.paint': 'on' }, job: { 'living.paint': 'hard' } }).lines[0];
+    expect(paint.rate).toEqual(pricing.rehab.rates.paint.range);
+  });
+});
+
+describe('renovation film', () => {
+  const { steps } = require('../public/js/rehab-film');
+
+  test.each(Object.keys(rehab.PRESETS))('%s: every line appears once and the end equals the budget', (key) => {
+    const r = rehab.estimate({ property: PROPERTY, picks: rehab.PRESETS[key].picks, allowance: 4000 });
+    const s = steps(r), work = s.filter((x) => !x.final), end = s[s.length - 1];
+    expect(work[work.length - 1].picks.slice().sort()).toEqual(r.lines.map((l) => l.id).sort());
+    expect([end.totalLow, end.totalHigh]).toEqual([r.totalLow, r.totalHigh]);
+    expect(work[work.length - 1].totalHigh).toBe(r.subtotalHigh);
+  });
+
+  test('nothing picked means no film', () => expect(steps(rehab.estimate({ property: PROPERTY }))).toEqual([]));
+
+  test('every item in the catalogue belongs to exactly one scene', () => {
+    rehab.ITEMS.forEach((i) => {
+      const s = steps(rehab.estimate({ property: PROPERTY, picks: { [i.id]: i.options[0].key } }));
+      expect(s).toHaveLength(2);
+    });
+  });
+});
