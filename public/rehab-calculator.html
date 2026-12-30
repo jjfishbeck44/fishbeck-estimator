@@ -96,7 +96,7 @@
           <p class="film-title" id="film-title"></p>
           <button type="button" class="mode-btn film-stop" id="film-stop">Stop</button>
           <div class="film-end hidden" id="film-end">
-            <p class="film-end-label">Your finished house</p>
+            <p class="film-end-label" id="film-end-label">Your finished house</p>
             <p class="film-end-total" id="film-end-total"></p>
             <div class="film-end-actions">
               <button type="button" class="btn btn-gold" id="film-save">Save video</button>
@@ -113,7 +113,7 @@
         <p class="stage-hint" id="stage-hint">Click a room to scope it. Drag to turn the house.</p>
         <p class="stage-fallback hidden" id="stage-fallback">Your browser can’t show the 3D model. Everything else on this page still works.</p>
         <div class="stage-total" aria-live="polite">
-          <span class="stage-total-label">Rehab budget</span>
+          <span class="stage-total-label" id="stage-total-label">Rehab budget</span>
           <span class="stage-total-num" id="stage-total">$0</span>
         </div>
       </section>
@@ -193,7 +193,7 @@
           <div class="card-body">
             <p class="prose">We lay out a simple floor plan from your square footage, beds, and baths, then measure floors, walls, trim, and roof from it. The model shows every room on one level. If you know the real quantity, type over ours.</p>
             <p class="prose">Prices are 2024 Twin Cities market ranges for material and labor. We add 5% contingency to the low end and 8% to the high end. An easy, typical, or hard remodel uses the lower, middle, or upper third of its range. Walls assume 8-foot ceilings with 15% taken out for doors and windows. The roof assumes a 6/12 pitch.</p>
-            <p class="prose">The deal odds run your numbers 10,000 times. Each run picks a rehab cost inside the budget range and a sale price around your ARV, with the middle most likely. The answer is only as good as your ARV.</p>
+            <p class="prose">The deal odds run your numbers 10,000 times. Each run picks a rehab cost inside the budget range and a sale price around your ARV, with the middle most likely. The result depends on your cost and ARV assumptions. Every flagged trade needs its own user-provided allowance before deal figures are shown.</p>
             <p class="prose">When you compare houses, each one is measured against the same profit goal, so the odds are a fair match. That doesn’t change the goal saved with each house.</p>
           </div>
         </div>
@@ -209,13 +209,13 @@
   </footer>
 
   <script src="/js/calculators/pricing.js"></script>
-  <script src="/js/calculators/rehab-math.js"></script>
+  <script src="/js/calculators/rehab-math.js?v=trade-costs-1"></script>
   <script src="/js/calculators/rehab-parse.js"></script>
-  <script src="/js/calculators/rehab-board.js"></script>
-  <script src="/js/pdf-export.js"></script>
+  <script src="/js/calculators/rehab-board.js?v=trade-costs-1"></script>
+  <script src="/js/pdf-export.js?v=trade-costs-1"></script>
   <script src="/js/rehab-scene.js"></script>
-  <script src="/js/rehab-film.js"></script>
-  <script src="/js/rehab-houses.js"></script>
-  <script src="/js/rehab-calculator.js"></script>
+  <script src="/js/rehab-film.js?v=trade-costs-1"></script>
+  <script src="/js/rehab-houses.js?v=trade-costs-1"></script>
+  <script src="/js/rehab-calculator.js?v=trade-costs-1"></script>
 </body>
 </html>
