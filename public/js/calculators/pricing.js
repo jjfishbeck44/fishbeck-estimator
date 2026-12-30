@@ -110,6 +110,41 @@
         exterior:   { label: 'Exterior & siding',     price: 45 },
         report:     { label: 'Written report w/ photos', price: 90 }
       }
+    },
+
+    // --- Rehab calculator: unit rates copied from the Knowledge Base (not placeholders) ---
+    // source: a Market_Rates_2024.csv id, or 'estimator' for a range in lib/prompt.js.
+    // tests/rehab-math.test.js fails if these drift from either file.
+    rehab: {
+      contingencyPct: [5, 8],   // renovation contingency, Market_Rates_2024.md "Bidding guidance"
+      rates: {
+        paint:           { unit: 'sq ft',   range: [1.85, 3.50],   source: 'PT-01' },
+        lvp:             { unit: 'sq ft',   range: [4.50, 9],      source: 'FL-02' },
+        hardwood:        { unit: 'sq ft',   range: [8, 18],        source: 'FL-01' },
+        carpet:          { unit: 'sq ft',   range: [3.50, 8.50],   source: 'FL-04' },
+        tile:            { unit: 'sq ft',   range: [6, 15],        source: 'FL-03' },
+        trim:            { unit: 'lin ft',  range: [8, 25],        source: 'CB-04' },
+        light:           { unit: 'fixture', range: [85, 350],      source: 'EL-04' },
+        exteriorPaint:   { unit: 'sq ft',   range: [2.25, 4.75],   source: 'PT-02' },
+        roofAsphalt:     { unit: 'sq ft',   range: [4.50, 8.50],   source: 'RF-01' },
+        roofMetal:       { unit: 'sq ft',   range: [8, 18],        source: 'RF-02' },
+        flatwork:        { unit: 'sq ft',   range: [6.50, 12.50],  source: 'CM-02' },
+        carpetRemoval:   { unit: 'sq ft',   range: [1, 2],         source: 'estimator', line: 'Carpet removal and disposal' },
+        popcorn:         { unit: 'sq ft',   range: [2, 4],         source: 'estimator', line: 'Popcorn ceiling removal' },
+        patch:           { unit: 'patch',   range: [75, 200],      source: 'estimator', line: 'Drywall patch' },
+        door:            { unit: 'door',    range: [200, 500],     source: 'estimator', line: 'Door replacement, interior' },
+        appliance:       { unit: 'install', range: [100, 250],     source: 'estimator', line: 'Appliance installation' },
+        kitchenCosmetic: { unit: 'kitchen', range: [3000, 7000],   source: 'estimator', line: 'Kitchen remodel, cosmetic' },
+        kitchenGut:      { unit: 'kitchen', range: [8000, 25000],  source: 'estimator', line: 'Kitchen remodel, gut' },
+        bathCosmetic:    { unit: 'bath',    range: [2500, 5000],   source: 'estimator', line: 'Bathroom remodel, cosmetic' },
+        bathGut:         { unit: 'bath',    range: [6000, 14000],  source: 'estimator', line: 'Bathroom remodel, gut' },
+        roofRepair:      { unit: 'job',     range: [500, 2500],    source: 'estimator', line: 'Roof repair, minor' },
+        powerWash:       { unit: 'job',     range: [200, 500],     source: 'estimator', line: 'Power washing' },
+        deck:            { unit: 'job',     range: [500, 2000],    source: 'estimator', line: 'Deck repair/staining' },
+        gutters:         { unit: 'job',     range: [100, 250],     source: 'estimator', line: 'Gutter cleaning' },
+        fence:           { unit: 'section', range: [200, 600],     source: 'estimator', line: 'Fence repair' },
+        cleanout:        { unit: 'unit',    range: [300, 800],     source: 'estimator', line: 'Junk removal / cleanout' }
+      }
     }
   };
 });

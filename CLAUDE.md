@@ -93,6 +93,8 @@ tests/
   mulch-math.test.js   # Mulch math unit tests (pure functions, no mocks)
   pdf-export.test.js   # PDF writer structure/pagination tests (pure, no DOM)
   estimatorExports.test.js # jsdom tests: PDF button + history comparison
+  rehab-math.test.js   # Rehab Calculator: rate sources, floor plan, budget, deal simulation
+  rehabCalculator.test.js # jsdom tests for the Rehab Calculator page
   siteIntegrity.test.js # Broken links, missing rewrites, sitemap gaps, unstyled classes
 ```
 
@@ -209,6 +211,16 @@ template, first established by the **Mulch Calculator**. To add a new tool, clon
 5. **Wire it up** — add the tool to the `tools.html` grid, `sitemap.xml`, and a clean-URL
    rewrite in `vercel.json` (e.g. `/tools/<tool>-calculator` → `/<tool>-calculator.html`).
 6. **Test** — add `tests/<tool>-math.test.js` asserting the math (Jest node env, no DOM/mocks).
+
+**Rehab Calculator** (`/tools/rehab-calculator`) is the one tool that goes beyond the template:
+- `rehab-math.js` builds a floor plan from sq ft/beds/baths. The same plan drives quantities and
+  the 3D model, then feeds the budget and a seeded 10,000-run profit simulation.
+- `rehab-scene.js` is a dependency-free WebGL2 renderer (CSP blocks CDN libraries). It returns
+  `null` without WebGL2 and the page keeps working.
+- Its rates (`pricing.js` → `rehab`) are **not placeholders**. Each names its source: a
+  `Market_Rates_2024.csv` id or a line in `lib/prompt.js`. `tests/rehab-math.test.js` fails if they drift.
+- State is saved to `localStorage` (`fishbeck_rehab_draft`) and shared via `#d=` links; both are
+  treated as untrusted and pass through `clean()`.
 
 **Dollar-based tools** (unit-turn, snow, repair-vs-replace, fix-n-flip, DIY-vs-hire,
 project-schedule, tool-rental, 3D-print) read all rates from a single editable file,

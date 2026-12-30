@@ -5,7 +5,7 @@ The future software arm of Fishbeck Innovations. Products grow out of internal t
 
 | Product | What it is | Audience | Stage |
 |---------|------------|----------|-------|
-| Rehab Calculator | Fast rehab scope + budget tool | Investors | Concept |
+| Rehab Calculator | Fast rehab scope + budget tool | Investors | Prototype (`/tools/rehab-calculator`) |
 | Property Analyzer | Property condition + deal analysis | Investors/buyers | Concept |
 | Investor Platform | End-to-end deal + project hub | Investors | Vision |
 | Permit Automation | High-volume permit data entry | Internal → SaaS | Prototype |
