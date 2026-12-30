@@ -44,6 +44,32 @@
       <section class="stage" id="stage" aria-label="House model">
         <canvas id="scene" class="stage-canvas" role="img" aria-label="3D model of the house. It updates as you pick work."></canvas>
         <div class="stage-labels" id="stage-labels"></div>
+        <div class="stage-modes" id="stage-modes">
+          <button type="button" class="mode-btn" id="walk-btn" aria-pressed="false">Step inside</button>
+          <button type="button" class="mode-btn" id="compare-btn" aria-pressed="false">Before / after</button>
+        </div>
+        <div class="split hidden" id="split">
+          <span class="split-tag split-before">Before</span><span class="split-tag split-after">After</span>
+          <div class="split-handle" id="split-handle" role="slider" tabindex="0" aria-label="Before and after divider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
+        </div>
+        <div class="walk-bar hidden" id="walk-bar">
+          <span id="walk-room"></span><button type="button" class="mode-btn" id="walk-next">Next room</button>
+        </div>
+        <div class="film hidden" id="film">
+          <div class="film-progress"><span id="film-progress"></span></div>
+          <p class="film-title" id="film-title"></p>
+          <button type="button" class="mode-btn film-stop" id="film-stop">Stop</button>
+          <div class="film-end hidden" id="film-end">
+            <p class="film-end-label">Your finished house</p>
+            <p class="film-end-total" id="film-end-total"></p>
+            <div class="film-end-actions">
+              <button type="button" class="btn btn-gold" id="film-save">Save video</button>
+              <button type="button" class="mode-btn" id="film-again">Play again</button>
+              <button type="button" class="mode-btn" id="film-close">Close</button>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="play-btn" id="play-btn" disabled><span aria-hidden="true">&#9654;</span> Play the renovation</button>
         <div class="stage-tools">
           <button type="button" class="stage-btn" id="rotate-left" aria-label="Rotate left">&#8634;</button>
           <button type="button" class="stage-btn" id="rotate-right" aria-label="Rotate right">&#8635;</button>
@@ -57,6 +83,18 @@
       </section>
 
       <div class="rehab-panel" id="scope">
+        <div class="card">
+          <div class="card-header"><h2 class="card-title"><label for="describe">Tell us about the house</label></h2><p class="card-hint">Type it or say it. The house changes as you go.</p></div>
+          <div class="card-body">
+            <div class="describe-box">
+              <textarea class="form-input" id="describe" rows="3" maxlength="2000" placeholder="3 bed 2 bath, 1,400 sq ft. Gut the kitchen, new floors everywhere. Buying at 190, ARV 340."></textarea>
+              <button type="button" class="mic-btn hidden" id="mic" aria-pressed="false">Speak</button>
+            </div>
+            <div class="describe-foot"><button type="button" class="link-btn" id="example">Show me an example</button><span id="mic-note" role="status"></span></div>
+            <ul class="heard" id="heard" aria-label="What we understood"></ul>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-header"><h2 class="card-title">1. The house</h2></div>
           <div class="card-body">
@@ -118,7 +156,7 @@
           <div class="card-header"><h2 class="card-title">How it works</h2></div>
           <div class="card-body">
             <p class="prose">We lay out a simple floor plan from your square footage, beds, and baths, then measure floors, walls, trim, and roof from it. The model shows every room on one level. If you know the real quantity, type over ours.</p>
-            <p class="prose">Prices are 2024 Twin Cities market ranges for material and labor. We add 5% contingency to the low end and 8% to the high end. Walls assume 8-foot ceilings with 15% taken out for doors and windows. The roof assumes a 6/12 pitch.</p>
+            <p class="prose">Prices are 2024 Twin Cities market ranges for material and labor. We add 5% contingency to the low end and 8% to the high end. An easy, typical, or hard remodel uses the lower, middle, or upper third of its range. Walls assume 8-foot ceilings with 15% taken out for doors and windows. The roof assumes a 6/12 pitch.</p>
             <p class="prose">The deal odds run your numbers 10,000 times. Each run picks a rehab cost inside the budget range and a sale price around your ARV, with the middle most likely. The answer is only as good as your ARV.</p>
           </div>
         </div>
@@ -135,8 +173,10 @@
 
   <script src="/js/calculators/pricing.js"></script>
   <script src="/js/calculators/rehab-math.js"></script>
+  <script src="/js/calculators/rehab-parse.js"></script>
   <script src="/js/pdf-export.js"></script>
   <script src="/js/rehab-scene.js"></script>
+  <script src="/js/rehab-film.js"></script>
   <script src="/js/rehab-calculator.js"></script>
 </body>
 </html>

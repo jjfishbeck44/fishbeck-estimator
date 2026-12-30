@@ -166,3 +166,74 @@ label.work-name { cursor: pointer; }
   .bar-high { background: #7A3539; }
   .stage-btn:focus-visible, .preset:focus-visible, .area-tab:focus-visible, .seg-btn:focus-visible, .bar-row:focus-visible, .link-btn:focus-visible, .work-check:focus-visible, .work-qty:focus-visible { outline-color: #60A5FA; }
 }
+
+/* --- Describe it --- */
+.describe-box { display: flex; gap: 0.6rem; align-items: stretch; }
+.describe-box textarea { flex: 1; min-width: 0; resize: vertical; line-height: 1.5; }
+.mic-btn { flex: 0 0 4.6rem; border: 2px solid var(--accent); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 0.87rem; font-weight: 600; cursor: pointer; }
+.mic-btn[aria-pressed="true"] { background: #C71A1F; color: #fff; animation: listening 1.4s ease-in-out infinite; }
+@keyframes listening { 50% { box-shadow: 0 0 0 7px rgba(227,30,36,0.18); } }
+.describe-foot { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-top: 0.5rem; font-size: 0.83rem; color: var(--muted); }
+.heard { display: flex; flex-wrap: wrap; gap: 0.35rem; list-style: none; }
+.heard li { margin-top: 0.6rem; padding: 0.2rem 0.6rem; border-radius: 7px; background: var(--soft); font-size: 0.8rem; font-weight: 500; }
+.heard li + li { margin-top: 0.6rem; }
+.heard .heard-none { background: none; padding: 0; color: var(--muted); }
+
+/* --- Job difficulty --- */
+.job { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; margin-top: 0.6rem; font-size: 0.82rem; }
+.job-label { margin-right: 0.3rem; color: var(--muted); }
+.job-btn { padding: 0.25rem 0.6rem; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
+.job-btn:hover { border-color: var(--accent); }
+.job-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+/* --- Stage modes --- */
+.stage-modes { position: absolute; left: 1rem; top: 1rem; z-index: 3; display: flex; gap: 0.4rem; }
+.mode-btn { min-height: 40px; padding: 0 0.95rem; border: 0; border-radius: 10px; background: rgba(255,255,255,0.94); color: #1A1A2E; font: inherit; font-size: 0.84rem; font-weight: 600; white-space: nowrap; cursor: pointer; box-shadow: 0 2px 10px rgba(20,35,55,0.14); }
+.mode-btn:hover { background: #fff; }
+.mode-btn[aria-pressed="true"] { background: #1A1A2E; color: #fff; }
+.stage-hint { top: 4.2rem; }
+.play-btn { position: absolute; right: 1rem; bottom: 1rem; z-index: 3; min-height: 48px; padding: 0 1.2rem; border: 0; border-radius: 12px; background: #C71A1F; color: #fff; font: inherit; font-size: 0.95rem; font-weight: 700; cursor: pointer; box-shadow: 0 4px 18px rgba(199,26,31,0.35); transition: opacity 0.2s, transform 0.12s; }
+.play-btn:hover { background: #E31E24; transform: translateY(-1px); }
+.play-btn:disabled { opacity: 0; pointer-events: none; }
+.walk-bar { position: absolute; right: 1rem; bottom: 4.7rem; z-index: 3; display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0.35rem 0.35rem 0.9rem; border-radius: 12px; background: rgba(26,26,46,0.85); color: #fff; font-size: 0.88rem; font-weight: 600; }
+.is-walking .stage-hint { display: none; }
+
+.split { position: absolute; inset: 0; z-index: 2; pointer-events: none; --at: 50%; }
+.split::before { content: ''; position: absolute; top: 0; bottom: 0; left: var(--at); width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 8px rgba(20,35,55,0.4); }
+.split-handle { position: absolute; left: var(--at); top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: #fff; box-shadow: 0 3px 14px rgba(20,35,55,0.35); cursor: ew-resize; pointer-events: auto; touch-action: none; }
+.split-handle::before, .split-handle::after { content: ''; position: absolute; top: 17px; width: 9px; height: 9px; border: solid #1A1A2E; border-width: 0 0 2.5px 2.5px; }
+.split-handle::before { left: 11px; transform: rotate(45deg); }
+.split-handle::after { right: 11px; transform: rotate(225deg); }
+.split-tag { position: absolute; top: calc(50% + 34px); padding: 0.2rem 0.6rem; border-radius: 7px; background: rgba(26,26,46,0.85); color: #fff; font-size: 0.78rem; font-weight: 600; }
+.split-before { right: calc(100% - var(--at) + 12px); }
+.split-after { left: calc(var(--at) + 12px); }
+
+/* --- Film --- */
+.film { position: absolute; inset: 0; z-index: 4; pointer-events: none; color: #fff; }
+.film button { pointer-events: auto; }
+.film-progress { height: 4px; background: rgba(255,255,255,0.35); }
+.film-progress span { display: block; width: 0; height: 100%; background: #E31E24; }
+.film-title { position: absolute; left: 1rem; bottom: 5.9rem; padding: 0.35rem 0.9rem; border-radius: 10px; background: rgba(199,26,31,0.95); font-size: 1.15rem; font-weight: 700; }
+.film-stop { position: absolute; right: 1rem; top: 1rem; }
+.film-end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 1.5rem; text-align: center; background: linear-gradient(180deg, transparent 35%, rgba(26,26,46,0.9) 80%); }
+.film-end-label { font-size: 0.95rem; font-weight: 500; }
+.film-end-total { font-size: clamp(1.7rem, 4vw, 2.6rem); font-weight: 700; line-height: 1.2; }
+.film-end-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin-top: 0.9rem; }
+.film-end-actions .btn { padding: 0 1.2rem; min-height: 40px; }
+.film-end-actions .btn:disabled { opacity: 0.55; cursor: progress; }
+.is-done .film-title, .is-done .film-stop, .is-done .film-progress { display: none; }
+.stage.is-film .stage-modes, .stage.is-film .stage-tools, .stage.is-film .stage-hint, .stage.is-film .play-btn, .stage.is-film .stage-labels { display: none; }
+.stage.is-film:has(.is-done) .stage-total { display: none; }
+.stage-off .stage-modes, .stage-off .play-btn { display: none; }
+
+.mode-btn:focus-visible, .play-btn:focus-visible, .mic-btn:focus-visible, .job-btn:focus-visible, .split-handle:focus-visible { outline: 3px solid #1B3A5C; outline-offset: 2px; }
+
+@media (max-width: 960px) {
+  .stage-modes { left: 0.75rem; top: 0.75rem; }
+  .mode-btn { padding: 0 0.75rem; font-size: 0.78rem; }
+  .stage-hint { top: 3.7rem; }
+  .play-btn { right: 0.75rem; bottom: 0.75rem; min-height: 44px; padding: 0 0.85rem; font-size: 0.82rem; }
+  .walk-bar { right: 0.75rem; bottom: 4.1rem; }
+  .film-title { left: 0.75rem; bottom: 4.7rem; font-size: 1rem; }
+  .stage-total-num { font-size: 1.1rem; }
+}

@@ -30,7 +30,7 @@
   }
 
   function blank() {
-    return { property: math.property(), picks: {}, qty: {}, trades: [], allowance: 0,
+    return { property: math.property(), picks: {}, qty: {}, job: {}, trades: [], allowance: 0,
       deal: { purchase: '', arv: '', target: '', spread: '10', selling: String(pricing.flip.sellingCostPct), holding: String(pricing.flip.holdingCostPct) } };
   }
 
@@ -42,6 +42,8 @@
     math.ITEMS.forEach(function (def) {
       var pick = raw.picks && raw.picks[def.id], q = raw.qty && raw.qty[def.id];
       if (def.options.some(function (o) { return o.key === pick; })) s.picks[def.id] = pick;
+      var size = raw.job && raw.job[def.id];
+      if (def.graded && math.JOB_SIZES.some(function (j) { return j.key === size; })) s.job[def.id] = size;
       if (typeof q === 'number' && isFinite(q) && q >= 0) s.qty[def.id] = q;
     });
     s.trades = math.TRADES.map(function (t) { return t.key; }).filter(function (k) { return Array.isArray(raw.trades) && raw.trades.indexOf(k) !== -1; });
@@ -93,9 +95,10 @@
     $('stage-fallback').classList.remove('hidden');
   }
   function placeLabels(project) {
+    if (film) film.frame();
     var w = $('scene').clientWidth;
     LABELED.forEach(function (k) {
-      var p = project(k), b = labels[k], hide = !p || (area === 'exterior' && k !== 'exterior');
+      var p = project(k), b = labels[k], hide = !p || !!film || splitAt != null || (area === 'exterior' && k !== 'exterior');
       b.classList.toggle('is-hidden', hide);
       if (hide) return;
       var half = b.offsetWidth / 2 + 6;
@@ -104,7 +107,9 @@
   }
 
   function pickArea(key) {
+    stopFilm();
     area = key;
+    if (walking) { if (key === 'exterior' || key === 'general') stopWalk(); else showRoom(scene.enter(key, 0)); }
     $('stage-hint').classList.add('hidden');
     if (scene) scene.select(key);
     renderTabs(); renderItems(); renderLabels();
@@ -128,11 +133,14 @@
 
   function update(opts) {
     opts = opts || {};
+    if (!opts.fromText) textBase = null;   // a manual change becomes the new starting point
+    stopFilm();
     result = math.estimate(state);
     save();
     if (scene) scene.setLook(state.picks, covered);
     renderPresets(); renderTabs(); renderLabels(); renderBudget(); renderDeal(); renderQuote();
     if (!opts.keepItems) renderItems();
+    $('play-btn').disabled = !scene || !result.lines.length;
     animateTotal();
   }
 
@@ -173,7 +181,7 @@
   function setPicks(picks) {
     state.picks = {};
     Object.keys(picks).forEach(function (k) { state.picks[k] = picks[k]; });
-    state.qty = {};
+    state.qty = {}; state.job = {};
     update();
   }
 
@@ -260,6 +268,18 @@
     }
     if (isCov) { cost.textContent = 'Included in the full rebuild'; return row; }
     if (!on) return row;
+    if (def.graded) {
+      var sizes = el('div', 'job');
+      sizes.setAttribute('role', 'group'); sizes.setAttribute('aria-label', 'How hard is the job?');
+      sizes.appendChild(el('span', 'job-label', 'How hard is the job?'));
+      [{ key: null, label: 'Not sure' }].concat(math.JOB_SIZES).forEach(function (j) {
+        var jb = button('job-btn', j.label, function () { if (j.key) state.job[def.id] = j.key; else delete state.job[def.id]; update(); });
+        jb.setAttribute('aria-pressed', String((state.job[def.id] || null) === j.key));
+        jb.dataset.focus = def.id + ':job:' + (j.key || 'any');
+        sizes.appendChild(jb);
+      });
+      row.appendChild(sizes);
+    }
 
     var line = result.lines.filter(function (l) { return l.id === def.id; })[0];
     cost.textContent = range(line.low, line.high);
@@ -286,6 +306,7 @@
   function setPick(id, key) {
     if (key) state.picks[id] = key; else delete state.picks[id];
     delete state.qty[id];
+    if (!key) delete state.job[id];
     update();
   }
 
@@ -489,6 +510,245 @@
     var csv = rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
     download('fishbeck-rehab-budget.csv', new Blob([csv], { type: 'text/csv' }));
   }
+
+  // --- Step inside ---
+  var walking = false, room = null;
+  function showRoom(spot) {
+    if (!spot) return;
+    room = spot;
+    $('walk-room').textContent = spot.name + (spot.count > 1 ? ' ' + (spot.index + 1) + ' of ' + spot.count : '');
+  }
+  function startWalk() {
+    stopFilm();
+    walking = true;
+    if (area === 'exterior' || area === 'general') area = 'living';
+    var key = area;
+    scene.select(key); pickArea(key);
+    $('walk-btn').textContent = 'Back outside'; $('walk-btn').setAttribute('aria-pressed', 'true');
+    $('walk-bar').classList.remove('hidden');
+    $('stage').classList.add('is-walking');
+  }
+  function stopWalk() {
+    walking = false; room = null;
+    if (scene) scene.leave();
+    $('walk-btn').textContent = 'Step inside'; $('walk-btn').setAttribute('aria-pressed', 'false');
+    $('walk-bar').classList.add('hidden');
+    $('stage').classList.remove('is-walking');
+  }
+  $('walk-btn').addEventListener('click', function () { if (!scene) return; if (walking) stopWalk(); else startWalk(); });
+  $('walk-next').addEventListener('click', function () {
+    var order = ['living', 'kitchen', 'bedrooms', 'baths'];
+    if (room.index + 1 < room.count) { showRoom(scene.enter(room.area, room.index + 1)); return; }
+    pickArea(order[(order.indexOf(room.area) + 1) % order.length]);
+  });
+
+  // --- Before / after ---
+  var splitAt = null;
+  function setSplit(x) {
+    splitAt = x == null ? null : Math.min(1, Math.max(0, x));
+    if (scene) scene.setSplit(splitAt);
+    $('split').classList.toggle('hidden', splitAt == null);
+    $('compare-btn').setAttribute('aria-pressed', String(splitAt != null));
+    if (splitAt == null) return;
+    $('split').style.setProperty('--at', splitAt * 100 + '%');
+    $('split-handle').setAttribute('aria-valuenow', String(Math.round(splitAt * 100)));
+  }
+  $('compare-btn').addEventListener('click', function () { if (!scene) return; stopFilm(); setSplit(splitAt == null ? 0.5 : null); });
+  (function () {
+    var handle = $('split-handle'), on = false;
+    handle.addEventListener('pointerdown', function (e) { on = true; handle.setPointerCapture(e.pointerId); e.preventDefault(); handle.focus(); });
+    handle.addEventListener('pointermove', function (e) {
+      if (!on) return;
+      var r = $('scene').getBoundingClientRect();
+      setSplit((e.clientX - r.left) / r.width);
+    });
+    ['pointerup', 'pointercancel'].forEach(function (n) { handle.addEventListener(n, function () { on = false; }); });
+    handle.addEventListener('keydown', function (e) {
+      var by = { ArrowLeft: -0.05, ArrowRight: 0.05, Home: -1, End: 1 }[e.key];
+      if (by) { e.preventDefault(); setSplit(splitAt + by); }
+    });
+  })();
+
+  // --- Play the renovation ---
+  var film = null, video = null;
+  function playFilm() {
+    var list = window.FRehabFilm.steps(result);
+    if (!scene || !list.length) return;
+    stopFilm();
+    if (walking) stopWalk();
+    setSplit(null);
+    var chosen = state.picks, rec = window.FRehabFilm.recorder($('scene')), at = -1, began = 0, shownAt = [0, 0], from = [0, 0], done = 0;
+    var total = list.reduce(function (n, s) { return n + s.ms; }, 0) + 1600, start = performance.now();
+    video = null;
+    function subset(ids) {
+      if (!ids) return chosen;
+      var p = {};
+      ids.forEach(function (id) { p[id] = chosen[id]; });
+      if (p['kitchen.level'] && chosen['kitchen.floor']) p['kitchen.floor'] = chosen['kitchen.floor'];
+      return p;
+    }
+    function shoot(shot) {
+      if (shot.inside) { scene.select(shot.inside); scene.enter(shot.inside, 0); } else { scene.leave(); scene.shot(shot); }
+    }
+    function go(i) {
+      at = i; began = performance.now(); from = shownAt.slice();
+      var s = list[i];
+      if (!s) { finish(); return; }
+      $('film-title').textContent = s.title;
+      shoot(s.shot);
+      // Let the camera arrive before the work appears.
+      var wait = s.shot.inside ? 1100 : 350;
+      me.timers = [setTimeout(function () { scene.setLook(subset(s.picks), covered); }, wait), setTimeout(function () { done += s.ms; go(i + 1); }, s.ms)];
+    }
+    function finish() {
+      $('film').classList.add('is-done');
+      $('film-end').classList.remove('hidden');
+      $('film-end-total').textContent = range(result.totalLow, result.totalHigh);
+      $('film-save').classList.toggle('hidden', !rec);
+      $('film-save').disabled = true;
+      $('film-again').focus({ preventScroll: true });
+      if (rec) me.timers = [setTimeout(function () { rec.stop().then(function (v) { rec = null; video = v; $('film-save').disabled = !v; }); }, 700)];
+    }
+    var me = film = {
+      timers: [],
+      frame: function () {
+        var s = list[Math.min(Math.max(at, 0), list.length - 1)], k = at < 0 ? 0 : Math.min(1, Math.max(0, (performance.now() - began - 500) / 1100));
+        k = 1 - Math.pow(1 - k, 3);
+        if (at >= list.length) shownAt = [result.totalLow, result.totalHigh];
+        else if (at >= 0) shownAt = [from[0] + (s.totalLow - from[0]) * k, from[1] + (s.totalHigh - from[1]) * k];
+        $('stage-total').textContent = shownAt[1] ? range(shownAt[0], shownAt[1]) : '$0';
+        $('film-progress').style.width = Math.min(100, (performance.now() - start) / total * 100) + '%';
+        if (rec) rec.frame({ title: at < 0 ? 'How it looks today' : at >= list.length ? 'Your finished house' : s.title, low: shownAt[0], high: shownAt[1] });
+      },
+      stop: function () { me.timers.forEach(clearTimeout); if (rec) { rec.stop(); rec = null; } }
+    };
+    cancelAnimationFrame(tween);
+    $('stage').classList.add('is-film');
+    $('film').classList.remove('hidden', 'is-done'); $('film-end').classList.add('hidden');
+    $('film-title').textContent = 'How it looks today';
+    scene.setLook({}, function () { return false; });
+    scene.shot({ pitch: 0.7, zoom: 1 });
+    scene.setFilm(true, 0.16);
+    if (rec) rec.start();
+    me.timers = [setTimeout(function () { go(0); }, 1600)];
+  }
+  function stopFilm() {
+    if (!film) return;
+    film.stop(); film = null;
+    scene.setFilm(false);
+    scene.leave(); scene.select(area);
+    scene.setLook(state.picks, covered);
+    $('stage').classList.remove('is-film');
+    $('film').classList.add('hidden');
+    animateTotal();
+  }
+  $('play-btn').addEventListener('click', playFilm);
+  $('film-again').addEventListener('click', playFilm);
+  $('film-stop').addEventListener('click', stopFilm);
+  $('film-close').addEventListener('click', stopFilm);
+  $('film-save').addEventListener('click', function () { if (video) download('fishbeck-renovation.' + video.ext, video.blob); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (film) stopFilm(); else if (walking) stopWalk();
+  });
+
+  // --- Tell us about the house ---
+  // Text is layered over whatever was picked before typing began, so deleting words undoes them.
+  var textBase = null, parser = window.FCalc.rehabParse, typing = 0;
+  function describe() {
+    if (!textBase) textBase = clean(state);
+    var said = parser.parse($('describe').value), next = clean(textBase), before = state.picks, moved = null;
+    Object.keys(said.property).forEach(function (k) { next.property[k] = said.property[k]; });
+    said.remove.forEach(function (id) { delete next.picks[id]; });
+    Object.keys(said.picks).forEach(function (id) {
+      next.picks[id] = said.picks[id];
+      if (before[id] !== said.picks[id]) moved = id.split('.')[0];
+    });
+    Object.keys(said.job).forEach(function (id) { if (next.picks[id]) next.job[id] = said.job[id]; });
+    said.trades.forEach(function (t) { if (next.trades.indexOf(t) === -1) next.trades.push(t); });
+    Object.keys(said.deal).forEach(function (k) { next.deal[k] = String(said.deal[k]); });
+    var resized = PROP_FIELDS.some(function (k) { return next.property[k] !== state.property[k]; });
+    state = next;
+    PROP_FIELDS.forEach(function (k) { $(k).value = state.property[k]; });
+    DEAL_FIELDS.forEach(function (k) { $(k).value = state.deal[k]; });
+    if (scene && resized) scene.setPlan(math.floorPlan(state.property));
+    update({ fromText: true });
+    if (moved && moved !== area) pickArea(moved);
+    renderHeard(said);
+  }
+  function renderHeard(said) {
+    var box = $('heard'), out = [], p = said.property, d = said.deal, groups = {};
+    if (p.sqft) out.push(p.sqft.toLocaleString('en-US') + ' sq ft');
+    if (p.beds) out.push(p.beds + ' bed');
+    if (p.baths) out.push(p.baths + ' bath');
+    if (p.stories) out.push(p.stories + (p.stories > 1 ? ' stories' : ' story'));
+    math.ITEMS.forEach(function (def) {
+      if (!said.picks[def.id]) return;
+      var o = def.options.filter(function (x) { return x.key === said.picks[def.id]; })[0], j = said.job[def.id];
+      var name = def.label + (o.label ? ': ' + o.label.toLowerCase() : '') + (j ? ', ' + j + ' job' : '');
+      (groups[name] = groups[name] || []).push(math.AREAS.filter(function (a) { return a.key === def.area; })[0]);
+    });
+    Object.keys(groups).forEach(function (name) {
+      var g = groups[name], show = g[0].key !== 'exterior' && g[0].key !== 'general' && !/remodel|appliances/.test(name);
+      out.push(name + (show ? ' (' + g.map(function (a) { return (a.short || a.label).toLowerCase(); }).join(', ') + ')' : ''));
+    });
+    said.trades.forEach(function (t) { out.push('Flagged: ' + math.TRADES.filter(function (x) { return x.key === t; })[0].label.toLowerCase()); });
+    if (d.purchase) out.push('Buy at ' + money(d.purchase));
+    if (d.arv) out.push('ARV ' + money(d.arv));
+    if (d.target) out.push('Goal ' + money(d.target));
+    box.textContent = '';
+    out.forEach(function (t) { box.appendChild(el('li', null, t)); });
+    if (!out.length && $('describe').value.trim().length > 25) box.appendChild(el('li', 'heard-none', 'Nothing we can price yet. Try naming a room and what it needs.'));
+  }
+  $('describe').addEventListener('input', function () { stopExample(); clearTimeout(typing); typing = setTimeout(describe, 180); });
+
+  var EXAMPLE = 'It’s a 3 bed 2 bath rambler, 1,600 square feet. Rip out the old carpet. Gut the kitchen and baths. Hardwood in the living room, carpet in the bedrooms. Paint everything. New metal roof, paint the exterior and fix the deck. The furnace is dead. Buying at 190, ARV 340, want to make 25k.';
+  var example = 0;
+  function stopExample() { clearInterval(example); example = 0; }
+  $('example').addEventListener('click', function () {
+    stopExample();
+    setPicks({});
+    state.trades = []; textBase = null;
+    var i = 0, box = $('describe');
+    box.value = '';
+    example = setInterval(function () {
+      i += 1;
+      box.value = EXAMPLE.slice(0, i);
+      box.scrollTop = box.scrollHeight;
+      // Re-read at natural pauses so the house changes phrase by phrase.
+      if (/[.,]/.test(EXAMPLE[i - 1]) || i >= EXAMPLE.length) describe();
+      if (i >= EXAMPLE.length) stopExample();
+    }, 45);
+  });
+
+  (function voice() {
+    var Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Speech) return;
+    var mic = $('mic'), ear = null, lead = '';
+    mic.classList.remove('hidden');
+    function off(note) {
+      ear = null;
+      mic.textContent = 'Speak'; mic.setAttribute('aria-pressed', 'false');
+      $('mic-note').textContent = note || '';
+    }
+    mic.addEventListener('click', function () {
+      if (ear) { ear.stop(); return; }
+      stopExample();
+      lead = $('describe').value.trim();
+      ear = new Speech();
+      ear.lang = 'en-US'; ear.continuous = true; ear.interimResults = true;
+      ear.onresult = function (e) {
+        var heard = [].map.call(e.results, function (r) { return r[0].transcript.trim(); }).join(', ');
+        $('describe').value = ((lead ? lead + ' ' : '') + heard).slice(0, 2000);
+        describe();
+      };
+      ear.onerror = function (e) { off(e.error === 'not-allowed' ? 'Your browser blocked the microphone. You can type instead.' : e.error === 'no-speech' ? 'We didn’t hear anything. Try again.' : 'Speech isn’t working right now. You can type instead.'); };
+      ear.onend = function () { if (ear) off(); };
+      try { ear.start(); } catch (err) { off('Speech isn’t working right now. You can type instead.'); return; }
+      mic.textContent = 'Stop'; mic.setAttribute('aria-pressed', 'true');
+      $('mic-note').textContent = 'Listening. Your browser turns speech into text.';
+    });
+  })();
 
   // --- Inputs ---
   PROP_FIELDS.forEach(function (k) {

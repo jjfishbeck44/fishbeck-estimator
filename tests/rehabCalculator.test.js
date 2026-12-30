@@ -24,8 +24,10 @@ function boot({ hash = '', draft } = {}) {
   jest.resetModules();
   window.FCalc = {
     pricing: require('../public/js/calculators/pricing'),
-    rehab: require('../public/js/calculators/rehab-math')
+    rehab: require('../public/js/calculators/rehab-math'),
+    rehabParse: require('../public/js/calculators/rehab-parse')
   };
+  window.FRehabFilm = require('../public/js/rehab-film');
   window.FPdf = require('../public/js/pdf-export');
   require('../public/js/rehab-calculator');
 }
@@ -107,4 +109,65 @@ test('flagged trades are called out until there is an allowance', () => {
   expect($('budget').querySelector('.warn').textContent).toContain('heating and cooling');
   type('allowance', '5000');
   expect($('budget').querySelector('.warn')).toBeNull();
+});
+
+describe('tell us about the house', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => { jest.useRealTimers(); delete window.webkitSpeechRecognition; });
+  const say = (text) => { type('describe', text); jest.runAllTimers(); };
+  const heard = () => [...$('heard').children].map((li) => li.textContent);
+
+  test('fills in the house, the work, and the deal', () => {
+    boot();
+    say('4 bed 3 bath, 2,000 sq ft. Gut the baths. Furnace is dead. Buying at 190, ARV 340.');
+    expect([$('sqft').value, $('beds').value, $('baths').value, $('purchase').value, $('arv').value]).toEqual(['2000', '4', '3', '190000', '340000']);
+    expect($('stage-total').textContent).toBe('$18,900–$45,360');
+    expect(heard()).toEqual(expect.arrayContaining(['2,000 sq ft', 'Bathroom remodel: gut & rebuild', 'Flagged: heating and cooling', 'Buy at $190,000']));
+    expect($('deal').querySelector('.verdict')).not.toBeNull();
+  });
+
+  test('deleting words undoes them but keeps earlier manual picks', () => {
+    boot();
+    document.querySelector('[data-focus="living.patch"]').click();
+    say('gut the kitchen');
+    expect($('stage-total').textContent).not.toBe('$236–$648');
+    say('');
+    expect($('stage-total').textContent).toBe('$236–$648');
+  });
+
+  test('says so when nothing was understood', () => {
+    boot();
+    say('the weather is lovely this afternoon in town');
+    expect(heard()[0]).toContain('Nothing we can price yet');
+  });
+
+  test('voice fills the same box, and a blocked mic explains itself', () => {
+    let ear;
+    window.webkitSpeechRecognition = function () { ear = this; this.start = () => {}; this.stop = () => this.onend(); };
+    boot();
+    $('mic').click();
+    ear.onresult({ results: [[{ transcript: 'gut the bathrooms' }]] });
+    expect($('describe').value).toBe('gut the bathrooms');
+    expect($('stage-total').textContent).toBe('$12,600–$30,240');
+    ear.onerror({ error: 'not-allowed' });
+    expect($('mic-note').textContent).toContain('blocked the microphone');
+    expect($('mic').textContent).toBe('Speak');
+  });
+
+  test('no mic button when the browser has no speech support', () => {
+    boot();
+    expect($('mic').classList.contains('hidden')).toBe(true);
+  });
+});
+
+test('job difficulty narrows the price and survives a shared link', () => {
+  boot();
+  $('tab-baths').click();
+  button('Gut & rebuild').click();
+  button('Easy').click();
+  const total = $('stage-total').textContent;
+  expect(total).toBe('$12,600–$18,721');
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  boot({ hash: '#d=' + encode(saved) });
+  expect($('stage-total').textContent).toBe(total);
 });
