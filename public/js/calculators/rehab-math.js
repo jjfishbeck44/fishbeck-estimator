@@ -280,6 +280,19 @@
   function percentile(sorted, p) { return sorted[clamp(Math.floor(p * sorted.length), 0, sorted.length - 1)]; }
   function ascending(a, b) { return a - b; }
 
+  // An estimate is never certain, so the ends read as 99%+ and under 1%.
+  function oddsText(chance) {
+    var n = Math.round(chance * 100);
+    return n >= 100 ? '99%+' : n <= 0 ? 'under 1%' : n + '%';
+  }
+
+  // simulate() input from a saved calculator state and its estimate().
+  function dealOf(state, result) {
+    var d = state.deal || {};
+    return { purchase: d.purchase, arv: d.arv, targetProfit: d.target, arvSpreadPct: d.spread,
+      sellingPct: d.selling, holdingPct: d.holding, rehabLow: result.totalLow, rehabHigh: result.totalHigh };
+  }
+
   // deal: { purchase, arv, arvSpreadPct, sellingPct, holdingPct, targetProfit, rehabLow, rehabHigh }
   // Same profit formula as flip-math.js, run over the rehab range and the ARV uncertainty.
   function simulate(deal) {
@@ -324,6 +337,6 @@
   return {
     AREAS: AREAS, ITEMS: ITEMS, JOB_SIZES: JOB_SIZES, TRADES: TRADES, PRESETS: PRESETS, LIMITS: LIMITS,
     property: property, floorPlan: floorPlan, takeoff: takeoff, defaultQty: defaultQty,
-    isCovered: isCovered, estimate: estimate, simulate: simulate
+    isCovered: isCovered, estimate: estimate, dealOf: dealOf, oddsText: oddsText, simulate: simulate
   };
 });
