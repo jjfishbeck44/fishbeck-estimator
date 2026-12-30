@@ -104,14 +104,77 @@ test('the quote link fits the estimator input for every preset', () => {
   });
 });
 
-test('flagged trades are called out until there is an allowance', () => {
+test('flagged trades require separate allowances before deal figures appear', () => {
   boot();
-  document.querySelector('[data-focus="living.paint"]').click();
+  type('purchase', '200000'); type('arv', '320000');
   $('tab-general').click();
   document.querySelector('[data-focus="trade:hvac"]').click();
-  expect($('budget').querySelector('.warn').textContent).toContain('heating and cooling');
-  type('allowance', '5000');
+  document.querySelector('[data-focus="trade:electrical"]').click();
+  expect($('budget').textContent).toContain('Known costs only (incomplete)');
+  expect($('stage-total-label').textContent).toBe('Partial rehab budget');
+  type('allowance', '1');
+  expect($('budget').textContent).toContain('heating and cooling');
+  expect($('deal').querySelector('.verdict')).toBeNull();
+  type('trade-allowance-hvac', '10000');
+  expect($('budget').querySelector('.warn').textContent).toContain('electrical');
+  expect($('deal').querySelector('.result-num')).toBeNull();
+  type('trade-allowance-electrical', '15000');
   expect($('budget').querySelector('.warn')).toBeNull();
+  expect($('stage-total').textContent).toBe('$25,001');
+  expect($('deal').querySelector('.verdict')).not.toBeNull();
+  type('trade-allowance-electrical', '');
+  expect($('deal').querySelector('.verdict')).toBeNull();
+  expect($('budget').textContent).toContain('Known costs only (incomplete)');
+});
+
+test('old draft keeps aggregate allowance but never attributes it to a trade; shared link preserves named amounts', () => {
+  const draft = JSON.stringify({ trades: ['hvac', 'electrical'], allowance: 8000, tradeAllowances: { hvac: 3000 }, deal: { purchase: 200000, arv: 320000 } });
+  boot({ draft });
+  $('tab-general').click();
+  expect($('allowance').value).toBe('8000');
+  expect($('trade-allowance-hvac').value).toBe('3000');
+  expect($('trade-allowance-electrical').value).toBe('');
+  expect($('stage-total').textContent).toBe('$11,000');
+  expect($('deal').querySelector('.verdict')).toBeNull();
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  boot({ hash: '#d=' + encode(saved) });
+  $('tab-general').click();
+  expect($('trade-allowance-hvac').value).toBe('3000');
+  expect($('allowance').value).toBe('8000');
+  expect($('deal').querySelector('.verdict')).toBeNull();
+});
+
+test('quote handoff includes missing and priced trades before long scope', () => {
+  boot();
+  button('Top to bottom').click();
+  $('tab-general').click();
+  document.querySelector('[data-focus="trade:hvac"]').click();
+  document.querySelector('[data-focus="trade:electrical"]').click();
+  type('trade-allowance-hvac', '10000');
+  const text = new URL($('quote-link').href).searchParams.get('prefill');
+  expect(text).toContain('Electrical panel or wiring: UNPRICED');
+  expect(text).toContain('Heating and cooling: user allowance $10,000');
+  expect(text).toContain('Incomplete budget');
+  expect(text.length).toBeLessThanOrEqual(1000);
+});
+
+test('PDF and budget CSV disclose incomplete costs without profit/offer values', async () => {
+  boot({ draft: JSON.stringify({ trades: ['hvac', 'electrical'], tradeAllowances: { hvac: 10000 }, deal: { purchase: 200000, arv: 320000 } }) });
+  const blobs = [];
+  URL.createObjectURL = jest.fn(b => { blobs.push(b); return 'blob:test'; });
+  URL.revokeObjectURL = jest.fn();
+  const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  const pdf = jest.spyOn(window.FPdf, 'buildEstimatePdf');
+  button('Download PDF').click();
+  expect(pdf.mock.calls[0][0]).toMatchObject({ total_label: 'Known costs (incomplete)', total_low: 10000, total_high: 10000, out_of_scope: expect.arrayContaining([expect.stringContaining('Electrical panel or wiring - UNPRICED')]) });
+  expect(pdf.mock.calls[0][0].notes).not.toMatch(/Max offer|Typical profit/);
+  [...$('budget').querySelectorAll('button')].find(b => b.textContent === 'Download CSV').click();
+  const content = await new Promise((resolve, reject) => {
+    const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsText(blobs[1]);
+  });
+  expect(content).toContain('"Electrical panel or wiring","UNPRICED - excluded from known costs; deal figures withheld","",""');
+  expect(content).toContain('"Known costs only (incomplete)","","10000","10000"');
+  click.mockRestore(); pdf.mockRestore();
 });
 
 describe('tell us about the house', () => {
@@ -126,7 +189,8 @@ describe('tell us about the house', () => {
     expect([$('sqft').value, $('beds').value, $('baths').value, $('purchase').value, $('arv').value]).toEqual(['2000', '4', '3', '190000', '340000']);
     expect($('stage-total').textContent).toBe('$18,900–$45,360');
     expect(heard()).toEqual(expect.arrayContaining(['2,000 sq ft', 'Bathroom remodel: gut & rebuild', 'Flagged: heating and cooling', 'Buy at $190,000']));
-    expect($('deal').querySelector('.verdict')).not.toBeNull();
+    expect($('deal').querySelector('.verdict')).toBeNull();
+    expect($('deal').textContent).toContain('Heating and cooling');
   });
 
   test('deleting words undoes them but keeps earlier manual picks', () => {
@@ -197,6 +261,36 @@ describe('saved houses', () => {
     expect($('layout').classList.contains('hidden')).toBe(true);
     expect(names()).toEqual(['Elm St', 'Oak St']);
     expect($('board-headline').textContent).toContain('Elm St has the best odds');
+  });
+
+  test('board keeps incomplete saved houses visible but unranked; CSV omits all deal figures', async () => {
+    two();
+    $('tab-general').click();
+    document.querySelector('[data-focus="trade:electrical"]').click();
+    type('allowance', '1');
+    $('board-btn').click();
+    expect(names()).toEqual(['Oak St', 'Elm St']);
+    const elm = [...document.querySelectorAll('.deal')].find(n => n.textContent.includes('Elm St'));
+    expect(elm.querySelector('.deal-rank').textContent).toMatch(/^[-–]$/);
+    expect(elm.querySelector('.deal-odds')).toBeNull();
+    expect(elm.textContent).toContain('Not ranked');
+    expect(elm.textContent).toContain('Partial:');
+    let blob;
+    URL.createObjectURL = jest.fn(b => { blob = b; return 'blob:test'; });
+    URL.revokeObjectURL = jest.fn();
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    $('board-csv').click();
+    const csv = await new Promise((resolve, reject) => {
+      const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsText(blob);
+    });
+    const row = csv.split('\r\n').find(r => r.includes('"Elm St"')).split(',');
+    expect(row[0]).toBe('""');
+    expect(row.slice(10, 14)).toEqual(['""', '""', '""', '""']);
+    expect(row[14]).toContain('Electrical panel or wiring');
+    expect(row[15]).toBe('"Incomplete"');
+    expect(row[16]).toBe('""');
+    expect(row[17]).toBe('"1"');
+    click.mockRestore();
   });
 
   test('a saved house keeps itself up to date, and only that house', () => {

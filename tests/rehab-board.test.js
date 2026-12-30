@@ -56,9 +56,35 @@ describe('rank', () => {
     expect(b.scale.max).toBeGreaterThan(200000);
   });
 
-  test('flagged trades show as uncounted until there is an allowance', () => {
-    expect(rank([house('x', {}, { trades: ['hvac'] })]).rows[0].unpriced).toEqual(['Heating and cooling']);
-    expect(rank([house('x', {}, { trades: ['hvac'], allowance: 8000 })]).rows[0].unpriced).toEqual([]);
+  test('unassigned allowance never resolves flagged trades, even when positive', () => {
+    const x = house('x', { purchase: 150000, arv: 350000 }, { trades: ['hvac', 'electrical'], allowance: 1 });
+    const b = rank([x, FAIR], { sort: 'profit' });
+    expect(ids(b)).toEqual(['fair', 'x']);
+    expect(b.rows[1]).toMatchObject({ ready: false, unpriced: ['Electrical panel or wiring', 'Heating and cooling'], odds: null, room: null });
+    expect(b.rows[1].rank).toBeUndefined();
+    expect(b.rows[1].sim.maxOffer).toBeUndefined();
+    expect(advice(b.rows[1], b.goal)).toContain('Complete the costs');
+    expect(headline(rank([x]))).toContain('Price every flagged trade');
+  });
+
+  test.each(['odds', 'profit', 'roi', 'room'])('incomplete houses cannot rank under %s', (sort) => {
+    const x = house('x', { purchase: 1000, arv: 900000 }, { trades: ['hvac', 'electrical'], tradeAllowances: { hvac: 10000 } });
+    const b = rank([x, FAIR], { sort });
+    expect(ids(b)).toEqual(['fair', 'x']);
+    expect(b.rows[1].unpriced).toEqual(['Electrical panel or wiring']);
+    expect(b.rows[1].sim).toMatchObject({ valid: false, reason: 'unpriced-trades' });
+  });
+
+  test('both named amounts unlock ranking and count exactly once', () => {
+    const deal = { purchase: 200000, arv: 300000, target: 30000, selling: 8, holding: 4, spread: 0 };
+    const incomplete = house('a', deal, { trades: ['hvac', 'electrical'], tradeAllowances: { hvac: 10000 } });
+    const complete = house('a', deal, { trades: ['hvac', 'electrical'], tradeAllowances: { hvac: 10000, electrical: 15000 } });
+    const other = house('b', { ...deal, arv: 290000 }, { trades: ['hvac'], tradeAllowances: { hvac: 10000 } });
+    expect(ids(rank([incomplete, other], { sort: 'profit' }))).toEqual(['b', 'a']);
+    const b = rank([complete, other], { sort: 'profit' });
+    expect(ids(b)).toEqual(['b', 'a']);
+    expect(b.rows[1].ready).toBe(true);
+    expect(b.rows[1].rehabLow).toBe(math.estimate(house('a', deal).state).totalLow + 25000);
   });
 
   test('an empty board is fine', () => {

@@ -250,13 +250,22 @@
       a.low += line.low; a.high += line.high; a.count++;
     });
     var contLow = Math.round(low * cont[0] / 100), contHigh = Math.round(high * cont[1] / 100);
-    var allowance = Math.round(money(state.allowance));
+    // Preserve old aggregate allowances as unassigned; they never resolve a named trade.
+    var unassignedAllowance = Math.round(money(state.allowance));
     var trades = TRADES.filter(function (x) { return (state.trades || []).indexOf(x.key) !== -1; });
+    var tradeCosts = trades.map(function (t) {
+      var raw = (state.tradeAllowances || {})[t.key];
+      var amount = typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : 0;
+      return { key: t.key, label: t.label, amount: Number.isFinite(amount) && amount > 0 ? Math.round(amount) : 0 };
+    });
+    var unpricedTrades = tradeCosts.filter(function (t) { return !t.amount; });
+    var allowance = unassignedAllowance + tradeCosts.reduce(function (sum, t) { return sum + t.amount; }, 0);
     return {
       property: t.property, takeoff: t, lines: lines, byArea: byArea,
       subtotalLow: low, subtotalHigh: high,
       contingencyLow: contLow, contingencyHigh: contHigh, contingencyPct: cont,
-      allowance: allowance, trades: trades,
+      allowance: allowance, unassignedAllowance: unassignedAllowance, trades: trades, tradeCosts: tradeCosts,
+      unpricedTrades: unpricedTrades, costsComplete: unpricedTrades.length === 0,
       totalLow: low + contLow + allowance, totalHigh: high + contHigh + allowance
     };
   }
@@ -290,13 +299,15 @@
   function dealOf(state, result) {
     var d = state.deal || {};
     return { purchase: d.purchase, arv: d.arv, targetProfit: d.target, arvSpreadPct: d.spread,
-      sellingPct: d.selling, holdingPct: d.holding, rehabLow: result.totalLow, rehabHigh: result.totalHigh };
+      sellingPct: d.selling, holdingPct: d.holding, rehabLow: result.totalLow, rehabHigh: result.totalHigh,
+      unpricedTrades: result.unpricedTrades || [] };
   }
 
   // deal: { purchase, arv, arvSpreadPct, sellingPct, holdingPct, targetProfit, rehabLow, rehabHigh }
   // Same profit formula as flip-math.js, run over the rehab range and the ARV uncertainty.
   function simulate(deal) {
     deal = deal || {};
+    if (deal.unpricedTrades && deal.unpricedTrades.length) return { valid: false, reason: 'unpriced-trades' };
     var purchase = money(deal.purchase), arv = money(deal.arv), target = money(deal.targetProfit);
     if (!purchase || !arv) return { valid: false };
     var spread = clamp(num(deal.arvSpreadPct), 0, 50) / 100;

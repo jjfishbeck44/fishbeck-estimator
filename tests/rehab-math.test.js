@@ -102,6 +102,28 @@ describe('estimate', () => {
     expect(r.trades.map((t) => t.key)).toEqual(['hvac']);
   });
 
+  test('legacy allowance remains in budget but never resolves a named trade', () => {
+    const state = { property: PROPERTY, trades: ['hvac', 'electrical'], allowance: 9000, tradeAllowances: { hvac: 10000 }, deal: { purchase: 200000, arv: 320000 } };
+    const r = rehab.estimate(state);
+    expect(r).toMatchObject({ totalLow: 19000, totalHigh: 19000, unassignedAllowance: 9000, costsComplete: false });
+    expect(r.unpricedTrades.map(t => t.key)).toEqual(['electrical']);
+    expect(rehab.simulate(rehab.dealOf(state, r))).toEqual({ valid: false, reason: 'unpriced-trades' });
+  });
+
+  test.each([0, -10, 0.2, 'NaN', Infinity, true, '100x', null])('invalid trade cost %s stays unresolved', (amount) => {
+    const r = rehab.estimate({ property: PROPERTY, trades: ['hvac'], tradeAllowances: { hvac: amount, electrical: 20000 } });
+    expect(r.costsComplete).toBe(false);
+    expect(r.totalLow).toBe(0);
+    expect(r.unpricedTrades[0].key).toBe('hvac');
+  });
+
+  test('explicit trade costs are separate from extra allowances and ignored when not flagged', () => {
+    const r = rehab.estimate({ property: PROPERTY, trades: ['hvac', 'electrical'], allowance: 1000, tradeAllowances: { hvac: 10000, electrical: 15000, plumbing: 5000 } });
+    expect(r.costsComplete).toBe(true);
+    expect(r.unpricedTrades).toEqual([]);
+    expect([r.totalLow, r.totalHigh]).toEqual([26000, 26000]);
+  });
+
   test.each(Object.keys(rehab.PRESETS))('%s preset totals add up', (key) => {
     const r = rehab.estimate({ property: PROPERTY, picks: rehab.PRESETS[key].picks });
     expect(r.subtotalLow).toBe(r.lines.reduce((s, l) => s + l.low, 0));
@@ -168,6 +190,13 @@ describe('job difficulty', () => {
 
 describe('renovation film', () => {
   const { steps } = require('../public/js/rehab-film');
+
+  test('film ends with a known-costs-only label when trades are unresolved', () => {
+    const r = rehab.estimate({ property: PROPERTY, picks: rehab.PRESETS.refresh.picks, trades: ['hvac'], allowance: 1 });
+    const end = steps(r).at(-1);
+    expect(end.title).toBe('Known costs only');
+    expect(end.totalHigh).toBe(r.totalHigh);
+  });
 
   test.each(Object.keys(rehab.PRESETS))('%s: every line appears once and the end equals the budget', (key) => {
     const r = rehab.estimate({ property: PROPERTY, picks: rehab.PRESETS[key].picks, allowance: 4000 });
