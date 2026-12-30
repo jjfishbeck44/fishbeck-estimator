@@ -264,5 +264,5 @@ All pricing ranges and service categories live in `lib/prompt.js`. Edit the `PRI
 - **CSP:** Full directive set (`default-src 'self'`, `script-src`, `style-src`, `font-src`, `img-src`, `connect-src`, `frame-ancestors`, `base-uri`, `form-action`)
 - **Security headers:** `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`
 - **Input sanitization:** Control characters stripped before Claude API call (newlines/tabs preserved)
-- **Static caching:** CSS/JS cached 1 day with `stale-while-revalidate`, favicon cached 1 week
+- **Static caching:** CSS/JS revalidate on every load (a cheap 304 when unchanged), favicon cached 1 week. Don't give CSS/JS a long `max-age`: file names aren't hashed, so returning visitors would get new HTML with old scripts. The `?v=20261230` on asset URLs clears copies cached under the old 1-day rule; it doesn't need bumping.
 - **Full guide:** See `DEPLOY.md`

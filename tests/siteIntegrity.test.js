@@ -53,13 +53,21 @@ describe('routes', () => {
   });
 });
 
+describe('caching', () => {
+  // HTML is always fresh and file names are not hashed, so cached scripts would run against newer pages.
+  test('scripts and styles are revalidated on every load', () => {
+    const rule = JSON.parse(read(ROOT, 'vercel.json')).headers.find((h) => h.source === '/(css|js)/(.*)');
+    expect(rule.headers.find((h) => h.key === 'Cache-Control').value).toBe('public, max-age=0, must-revalidate');
+  });
+});
+
 describe('styles', () => {
   // Classes used only as JS hooks, never styled.
   const JS_HOOKS = ['assess-item', 'svc-item', 'turn-item'];
 
   test.each(['tools.html', ...calculatorPages])('%s only uses classes that are styled', (page) => {
     const html = read(PUBLIC, page);
-    const linked = [...html.matchAll(/<link rel="stylesheet" href="(\/css\/[^"]+)"/g)].map((m) => read(PUBLIC, m[1])).join('\n');
+    const linked = [...html.matchAll(/<link rel="stylesheet" href="(\/css\/[^"]+)"/g)].map((m) => read(PUBLIC, m[1].split('?')[0])).join('\n');
     const used = new Set([...html.matchAll(/class="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/)).filter(Boolean));
     const unstyled = [...used].filter((c) => !JS_HOOKS.includes(c) && !new RegExp('\\.' + c + '(?![\\w-])').test(linked));
     expect(unstyled).toEqual([]);
