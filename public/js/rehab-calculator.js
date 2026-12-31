@@ -30,7 +30,7 @@
   }
 
   function blank() {
-    return { property: math.property(), picks: {}, qty: {}, job: {}, trades: [], allowance: 0,
+    return { property: math.property(), picks: {}, qty: {}, job: {}, trades: [], allowance: 0, tradeAllowances: {},
       deal: { purchase: '', arv: '', target: '', spread: '10', selling: String(pricing.flip.sellingCostPct), holding: String(pricing.flip.holdingCostPct) } };
   }
 
@@ -47,7 +47,14 @@
       if (typeof q === 'number' && isFinite(q) && q >= 0) s.qty[def.id] = q;
     });
     s.trades = math.TRADES.map(function (t) { return t.key; }).filter(function (k) { return Array.isArray(raw.trades) && raw.trades.indexOf(k) !== -1; });
-    s.allowance = Math.max(0, parseFloat(raw.allowance) || 0);
+    var legacy = parseFloat(raw.allowance);
+    s.allowance = isFinite(legacy) && legacy > 0 ? legacy : 0;
+    s.trades.forEach(function (k) {
+      var v = raw.tradeAllowances && raw.tradeAllowances[k];
+      if (typeof v !== 'number' && typeof v !== 'string') return;
+      var n = Number(v);
+      if (isFinite(n) && n > 0) s.tradeAllowances[k] = Math.round(n);
+    });
     DEAL_FIELDS.forEach(function (k) {
       var v = raw.deal && parseFloat(raw.deal[k]);
       if (isFinite(v) && v >= 0) s.deal[k] = String(v);
@@ -185,6 +192,7 @@
     renderPresets(); renderTabs(); renderLabels(); renderBudget(); renderDeal(); renderQuote();
     if (!opts.keepItems) renderItems();
     $('play-btn').disabled = !scene || !result.lines.length;
+    $('stage-total-label').textContent = result.costsComplete ? 'Rehab budget' : 'Partial rehab budget';
     animateTotal();
   }
 
@@ -357,7 +365,7 @@
   function tradesBlock() {
     var wrap = el('div', 'trades');
     wrap.appendChild(el('h3', 'trades-title', 'Needs a licensed trade?'));
-    wrap.appendChild(el('p', 'trades-note', 'We don’t price these. Flag them so they aren’t forgotten, and add your own allowance.'));
+    wrap.appendChild(el('p', 'trades-note', 'We don’t price these. Flag needed trades and enter a separate allowance for each. Blank means unpriced.'));
     var grid = el('div', 'check-grid');
     math.TRADES.forEach(function (t) {
       var l = el('label', 'check-row'), c = el('input');
@@ -365,24 +373,41 @@
       c.addEventListener('change', function () {
         state.trades = state.trades.filter(function (k) { return k !== t.key; });
         if (c.checked) state.trades.push(t.key);
-        update({ keepItems: true });
+        else delete state.tradeAllowances[t.key];
+        update();
       });
       l.appendChild(c); l.appendChild(el('span', null, t.label));
       grid.appendChild(l);
     });
     wrap.appendChild(grid);
-    var f = el('div', 'form-field'), lab = el('label', 'form-label', 'Allowance for these trades ($)'), inp = el('input', 'form-input');
+    state.trades.forEach(function (key) {
+      var t = math.TRADES.filter(function (x) { return x.key === key; })[0];
+      var field = el('div', 'form-field'), label = el('label', 'form-label', t.label + ' allowance ($)'), input = el('input', 'form-input');
+      input.id = 'trade-allowance-' + key; label.htmlFor = input.id;
+      input.type = 'number'; input.min = '1'; input.step = '1'; input.inputMode = 'numeric'; input.placeholder = 'Not priced';
+      input.value = state.tradeAllowances[key] || '';
+      input.dataset.focus = 'trade-allowance:' + key;
+      input.addEventListener('input', function () {
+        var n = Number(input.value);
+        if (isFinite(n) && Math.round(n) > 0) state.tradeAllowances[key] = Math.round(n);
+        else delete state.tradeAllowances[key];
+        update({ keepItems: true });
+      });
+      field.appendChild(label); field.appendChild(input); wrap.appendChild(field);
+    });
+    var f = el('div', 'form-field'), lab = el('label', 'form-label', 'Additional / unassigned allowance ($)'), inp = el('input', 'form-input');
     lab.htmlFor = 'allowance'; inp.id = 'allowance'; inp.type = 'number'; inp.min = '0'; inp.step = 'any'; inp.inputMode = 'numeric';
     inp.placeholder = '0'; inp.value = state.allowance || '';
-    inp.addEventListener('input', function () { state.allowance = Math.max(0, parseFloat(inp.value) || 0); update({ keepItems: true }); });
+    inp.addEventListener('input', function () { var n = Number(inp.value); state.allowance = isFinite(n) && n > 0 ? n : 0; update({ keepItems: true }); });
     f.appendChild(lab); f.appendChild(inp); wrap.appendChild(f);
+    wrap.appendChild(el('p', 'trades-note', 'This amount is added separately and never clears a flagged trade. If moving an old allowance to named trades, reduce this amount to avoid counting it twice.'));
     return wrap;
   }
 
   function renderBudget() {
     var box = $('budget');
     box.textContent = '';
-    if (!result.lines.length && !result.allowance) {
+    if (!result.lines.length && !result.allowance && !result.trades.length) {
       box.appendChild(el('p', 'empty', 'Pick some work above to build your budget.'));
       return;
     }
@@ -410,11 +435,14 @@
       sum('Work', result.subtotalLow, result.subtotalHigh);
       sum('Contingency (' + result.contingencyPct.join('–') + '%)', result.contingencyLow, result.contingencyHigh);
     }
-    if (result.allowance) sum('Your trade allowance', result.allowance, result.allowance);
-    sum('Total', result.totalLow, result.totalHigh, 'sums-total');
+    result.tradeCosts.forEach(function (t) {
+      if (t.amount) sum(t.label + ' allowance', t.amount, t.amount);
+    });
+    if (result.unassignedAllowance) sum('Additional / unassigned allowance', result.unassignedAllowance, result.unassignedAllowance);
+    sum(result.costsComplete ? 'Total' : 'Known costs only (incomplete)', result.totalLow, result.totalHigh, 'sums-total');
     box.appendChild(list);
-    if (result.trades.length && !result.allowance) {
-      box.appendChild(el('p', 'warn', 'Not in this total: ' + result.trades.map(function (t) { return t.label.toLowerCase(); }).join(', ') + '.'));
+    if (!result.costsComplete) {
+      box.appendChild(el('p', 'warn', 'Not in this total: ' + result.unpricedTrades.map(function (t) { return t.label.toLowerCase(); }).join(', ') + '. Price each flagged trade to unlock deal figures.'));
     }
 
     var tools = el('div', 'budget-tools');
@@ -441,6 +469,11 @@
   function renderDeal() {
     var box = $('deal'), s = simulate();
     box.textContent = '';
+    if (!result.costsComplete) {
+      box.appendChild(el('p', 'warn', 'Deal figures withheld: price each flagged trade (' + result.unpricedTrades.map(function (t) { return t.label; }).join(', ') + ') in General.'));
+      box.appendChild(button('link-btn', 'Price flagged trades', function () { pickArea('general'); showItems(); }));
+      return;
+    }
     if (!s.valid) { box.appendChild(el('p', 'empty', 'Enter a purchase price and an ARV to see your odds.')); return; }
     var v = VERDICTS[s.verdict], pct = math.oddsText(s.chanceOfTarget);
     var goal = s.target ? 'make at least ' + money(s.target) : 'break even or better';
@@ -501,16 +534,24 @@
   }
   function renderQuote() {
     var link = $('quote-link');
-    if (!result.lines.length) { link.href = '/'; return; }
-    var head = 'Rehab for a ' + houseText() + ' in the Twin Cities. Scope: ', tail = '.';
-    var parts = [], used = head.length + tail.length;
+    if (!result.lines.length && !result.trades.length && !result.allowance) { link.href = '/'; return; }
+    var head = 'Rehab for a ' + houseText() + ' in the Twin Cities. ';
+    // Reserve space for trade status before the room list; it must survive long scopes.
+    var tradeText = result.tradeCosts.map(function (t) {
+      return t.label + (t.amount ? ': user allowance ' + money(t.amount) + ' (verify)' : ': UNPRICED (quote required)');
+    });
+    if (result.unassignedAllowance) tradeText.push('Additional unassigned allowance ' + money(result.unassignedAllowance));
+    if (tradeText.length) head += 'Trade budgets: ' + tradeText.join('; ') + '. ';
+    if (!result.costsComplete) head += 'Incomplete budget; do not treat unknown trade costs as zero. ';
+    if (result.lines.length) head += 'Scope: ';
+    var parts = [], used = head.length;
     result.lines.every(function (l) {
       var t = l.label + ' (' + l.qty.toLocaleString('en-US') + ' ' + l.unit + ')';
       if (used + t.length + 2 > PREFILL_MAX - 20) { parts.push('and more'); return false; }
       parts.push(t); used += t.length + 2;
       return true;
     });
-    link.href = '/?prefill=' + encodeURIComponent(head + parts.join('; ') + tail);
+    link.href = '/?prefill=' + encodeURIComponent(head + parts.join('; ') + '.');
   }
 
   function download(name, blob) {
@@ -523,7 +564,10 @@
   function extraLines() {
     var out = [];
     if (result.lines.length) out.push({ label: 'Contingency', description: result.contingencyPct.join('-') + '% of the work', range_low: result.contingencyLow, range_high: result.contingencyHigh });
-    if (result.allowance) out.push({ label: 'Trade allowance', description: 'Your own number for work Fishbeck does not price', range_low: result.allowance, range_high: result.allowance });
+    result.tradeCosts.forEach(function (t) {
+      if (t.amount) out.push({ label: t.label + ' allowance', description: 'User-provided trade budget, not a quote', range_low: t.amount, range_high: t.amount });
+    });
+    if (result.unassignedAllowance) out.push({ label: 'Additional / unassigned allowance', description: 'Separate user allowance; does not resolve flagged trades', range_low: result.unassignedAllowance, range_high: result.unassignedAllowance });
     return out;
   }
   function exportLines() {
@@ -534,20 +578,22 @@
   }
   function downloadPdf() {
     var s = simulate(), notes = ['Quantities are estimated from a simple floor plan. Prices are 2024 Twin Cities market ranges.'];
+    if (!result.costsComplete) notes.push('INCOMPLETE: known costs only. Missing: ' + result.unpricedTrades.map(function (t) { return t.label; }).join(', ') + '. Deal figures withheld until priced.');
     if (s.valid) {
       notes.push('Deal: buy at ' + money(+state.deal.purchase) + ', ARV ' + money(+state.deal.arv) + ' (+/-' + state.deal.spread + '%). ' +
         math.oddsText(s.chanceOfTarget) + ' chance to ' + (s.target ? 'make at least ' + money(s.target) : 'break even or better') +
         '. Typical profit ' + money(s.p50) + '. Max offer for 80% odds: ' + money(s.maxOffer) + '.');
     }
     var pdf = window.FPdf.buildEstimatePdf(
-      { line_items: exportLines(), total_low: result.totalLow, total_high: result.totalHigh, notes: notes.join(' '), out_of_scope: result.trades.map(function (t) { return t.label; }) },
+      { line_items: exportLines(), total_low: result.totalLow, total_high: result.totalHigh, notes: notes.join(' '), total_label: result.costsComplete ? 'Total estimate' : 'Known costs (incomplete)', out_of_scope: result.tradeCosts.map(function (t) { return t.label + (t.amount ? ' - user allowance included, quote required' : ' - UNPRICED, not included'); }) },
       { projectName: 'Rehab budget', description: houseText(), date: new Date().toLocaleDateString('en-US'),
         disclaimer: 'For planning only. Not a quote or financial advice. Contact jimmy@fishbeckinnovations.com for a formal proposal.' });
     download('fishbeck-rehab-budget.pdf', new Blob([window.FPdf.toBytes(pdf)], { type: 'application/pdf' }));
   }
   function downloadCsv() {
     var rows = [['Item', 'Detail', 'Low', 'High']].concat(exportLines().map(function (l) { return [l.label, l.description, l.range_low, l.range_high]; }));
-    rows.push(['Total', '', result.totalLow, result.totalHigh]);
+    result.unpricedTrades.forEach(function (t) { rows.push([t.label, 'UNPRICED - excluded from known costs; deal figures withheld', '', '']); });
+    rows.push([result.costsComplete ? 'Total' : 'Known costs only (incomplete)', '', result.totalLow, result.totalHigh]);
     var csv = rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
     download('fishbeck-rehab-budget.csv', new Blob([csv], { type: 'text/csv' }));
   }
@@ -645,6 +691,7 @@
       $('film').classList.add('is-done');
       $('film-end').classList.remove('hidden');
       $('film-end-total').textContent = range(result.totalLow, result.totalHigh);
+      $('film-end-label').textContent = result.costsComplete ? 'Your finished house' : 'Partial budget - trade costs missing';
       $('film-save').classList.toggle('hidden', !rec);
       $('film-save').disabled = true;
       $('film-again').focus({ preventScroll: true });
@@ -659,7 +706,7 @@
         else if (at >= 0) shownAt = [from[0] + (s.totalLow - from[0]) * k, from[1] + (s.totalHigh - from[1]) * k];
         $('stage-total').textContent = shownAt[1] ? range(shownAt[0], shownAt[1]) : '$0';
         $('film-progress').style.width = Math.min(100, (performance.now() - start) / total * 100) + '%';
-        if (rec) rec.frame({ title: at < 0 ? 'How it looks today' : at >= list.length ? 'Your finished house' : s.title, low: shownAt[0], high: shownAt[1] });
+        if (rec) rec.frame({ title: at < 0 ? 'How it looks today' : at >= list.length ? 'Your finished house' : s.title, low: shownAt[0], high: shownAt[1], incomplete: !result.costsComplete });
       },
       stop: function () { me.timers.forEach(clearTimeout); if (rec) { rec.stop(); rec = null; } }
     };

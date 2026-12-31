@@ -131,7 +131,9 @@
       [].forEach.call(list.children, function (li) { was[li.dataset.id] = li.getBoundingClientRect().top; });
       $('board-empty').classList.toggle('hidden', !!data.houses.length);
       $('board-body').classList.toggle('hidden', !data.houses.length);
-      $('board-headline').textContent = data.houses.length ? board.headline(b) : '';
+      var missing = b.rows.filter(function (r) { return r.unpriced.length; }).length;
+      $('board-headline').textContent = data.houses.length ? board.headline(b) +
+        (b.ready && missing ? ' ' + missing + (missing === 1 ? ' house has' : ' houses have') + ' unpriced trades and cannot be ranked.' : '') : '';
       // Leave the box alone while someone is typing in it or its value is still waiting to be read.
       if (!typing && document.activeElement !== $('board-goal')) $('board-goal').value = b.goal || '';
       $('legend-goal').classList.toggle('hidden', !b.goal);
@@ -172,14 +174,14 @@
       li.appendChild(info);
 
       if (r.ready) li.appendChild(odds(r, b));
-      else li.appendChild(el('p', 'deal-todo', 'Open this house and add a purchase price and an ARV to rank it.'));
+      else li.appendChild(el('p', 'deal-todo', r.unpriced.length ? 'Not ranked: price each flagged trade first.' : 'Open this house and add a purchase price and an ARV to rank it.'));
 
       var facts = el('dl', 'deal-facts');
-      [['Price', r.purchase ? ui.money(r.purchase) : 'Not set'], ['Rehab', r.noWork ? 'None picked' : ui.range(r.rehabLow, r.rehabHigh)], ['ARV', r.arv ? ui.money(r.arv) : 'Not set']]
+      [['Price', r.purchase ? ui.money(r.purchase) : 'Not set'], ['Rehab', r.unpriced.length ? 'Partial: ' + ui.range(r.rehabLow, r.rehabHigh) : r.noWork ? 'None picked' : ui.range(r.rehabLow, r.rehabHigh)], ['ARV', r.arv ? ui.money(r.arv) : 'Not set']]
         .concat(r.ready ? [['Typical profit', ui.money(r.sim.p50)], ['Typical ROI', r.sim.roiPct + '%']] : [])
         .forEach(function (f) { var d = el('div'); d.appendChild(el('dt', null, f[0])); d.appendChild(el('dd', null, f[1])); facts.appendChild(d); });
       li.appendChild(facts);
-      if (r.unpriced.length) li.appendChild(el('p', 'deal-warn', 'Costs not counted: ' + r.unpriced.join(', ').toLowerCase() + '. The real odds are lower until you add an allowance.'));
+      if (r.unpriced.length) li.appendChild(el('p', 'deal-warn', 'Costs not counted: ' + r.unpriced.join(', ').toLowerCase() + '. Deal figures are withheld until each is priced.'));
       return li;
     }
 
@@ -256,12 +258,13 @@
 
     $('board-csv').addEventListener('click', function () {
       var b = result(read());
-      var rows = [['Rank', 'House', 'Sq ft', 'Beds', 'Baths', 'Price', 'Rehab low', 'Rehab high', 'ARV', 'Profit goal', 'Chance of goal %', 'Typical profit', 'Typical ROI %', 'Most you should pay', 'Costs not counted']];
+      var rows = [['Rank', 'House', 'Sq ft', 'Beds', 'Baths', 'Price', 'Known rehab low', 'Known rehab high', 'ARV', 'Profit goal', 'Chance of goal %', 'Typical profit', 'Typical ROI %', 'Most you should pay', 'Costs not counted', 'Cost status', 'Named trade allowances (user)', 'Additional unassigned allowance']];
       b.rows.forEach(function (r) {
         var s = r.sim;
         // A leading = + - @ would run as a formula in a spreadsheet.
         rows.push([r.rank || '', r.name.replace(/^([=+\-@])/, "'$1"), r.property.sqft, r.property.beds, r.property.baths, r.purchase || '', r.rehabLow, r.rehabHigh, r.arv || '', b.goal]
-          .concat(r.ready ? [r.odds, s.p50, s.roiPct, s.maxOffer] : ['', '', '', ''], r.unpriced.join('; ')));
+          .concat(r.ready ? [r.odds, s.p50, s.roiPct, s.maxOffer] : ['', '', '', ''], r.unpriced.join('; '), r.unpriced.length ? 'Incomplete' : 'No flagged trade missing',
+            r.tradeCosts.filter(function (t) { return t.amount; }).map(function (t) { return t.label + ': ' + t.amount; }).join('; '), r.unassignedAllowance || ''));
       });
       ui.download('fishbeck-house-comparison.csv', new Blob([rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n')], { type: 'text/csv' }));
     });

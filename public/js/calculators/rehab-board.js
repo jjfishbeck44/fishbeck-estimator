@@ -39,7 +39,8 @@
         odds: sim.valid ? Math.round(sim.chanceOfTarget * 100) : null,
         room: sim.valid ? sim.maxOffer - purchase : null,
         noWork: !est.lines.length && !est.allowance,
-        unpriced: est.allowance ? [] : est.trades.map(function (t) { return t.label; })
+        unpriced: est.unpricedTrades.map(function (t) { return t.label; }),
+        tradeCosts: est.tradeCosts, unassignedAllowance: est.unassignedAllowance
       };
     });
     var ready = rows.filter(function (r) { return r.ready; });
@@ -58,7 +59,8 @@
 
   function headline(board) {
     var top = board.rows[0];
-    if (!board.ready) return 'Add a purchase price and an ARV to a house to rank it.';
+    if (!board.ready) return board.rows.some(function (r) { return r.unpriced.length; }) ?
+      'Price every flagged trade before ranking incomplete houses.' : 'Add a purchase price and an ARV to a house to rank it.';
     if (board.ready === 1) return top.name + ': ' + math.oddsText(top.sim.chanceOfTarget) + ' chance to ' + goalText(board.goal) + '. Price another house to compare.';
     var best = board.rows.slice(0, board.ready).reduce(function (m, r) { return Math.max(m, r.odds); }, 0);
     if (best < 50) return 'None of these is likely to ' + goalText(board.goal) + ' at its current price.';
@@ -70,6 +72,7 @@
 
   // What to do about the price of one house.
   function advice(row, goal) {
+    if (!row.ready) return 'Complete the costs and deal inputs before deciding on an offer.';
     var pct = Math.round(row.sim.offerConfidence * 100) + '%';
     if (!row.sim.maxOffer) return 'No price gives you ' + pct + ' odds to ' + goalText(goal) + '.';
     if (row.room >= 0) return 'You could pay up to ' + money(row.sim.maxOffer) + ' and keep ' + pct + ' odds.';

@@ -34,7 +34,7 @@
       low += a; high += b;
       out.push({ title: sc.title, low: a, high: b, totalLow: low, totalHigh: high, picks: picks.slice(), shot: sc.shot, ms: sc.shot.inside ? 3400 : 2500 });
     });
-    if (out.length) out.push({ title: 'With contingency' + (result.allowance ? ' and allowance' : ''), final: true, low: result.totalLow - low, high: result.totalHigh - high,
+    if (out.length) out.push({ title: result.costsComplete === false ? 'Known costs only' : 'With contingency' + (result.allowance ? ' and allowance' : ''), final: true, low: result.totalLow - low, high: result.totalHigh - high,
       totalLow: result.totalLow, totalHigh: result.totalHigh, picks: null, shot: { area: 'exterior', pitch: 0.4, zoom: 1 }, ms: 3000 });
     return out;
   }
@@ -77,7 +77,7 @@
         box(40, size - 210, size - 80, 170, 24, 'rgba(26,26,46,.92)');
         ctx.fillStyle = '#C9D2DC'; text(info.title, 76, size - 150, 32, 500);
         ctx.fillStyle = '#fff'; text(info.high ? money(info.low) + '–' + money(info.high) : '$0', 76, size - 78, 60, 700);
-        ctx.fillStyle = '#C9D2DC'; text('Planning range, not a quote', size - 76, size - 150, 24, 400, 'right');
+        ctx.fillStyle = '#C9D2DC'; text(info.incomplete ? 'Trade costs missing' : 'Planning range, not a quote', size - 76, size - 150, 24, 400, 'right');
       },
       stop: function () {
         return new Promise(function (resolve) {

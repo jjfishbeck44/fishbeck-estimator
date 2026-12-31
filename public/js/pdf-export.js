@@ -120,7 +120,7 @@
 
     ensure(34);
     gap(4);
-    y -= 16; put('Total estimate', MARGIN, 12, true); put(range(est.total_low, est.total_high), RANGE_X, 12, true);
+    y -= 16; put(est.total_label || 'Total estimate', MARGIN, 12, true); put(range(est.total_low, est.total_high), RANGE_X, 12, true);
     gap(14);
 
     if (est.notes) {
